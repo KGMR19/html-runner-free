@@ -6,150 +6,308 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Game & Code Runner">
-  <meta name="theme-color" content="#0d0d0f">
+  <meta name="theme-color" content="#0a0a0c">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
   <title>Game & Code Runner</title>
   <style>
+    :root {
+      --bg: #0a0a0c;
+      --surface: #141418;
+      --surface-elevated: #1c1c22;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f5f5f7;
+      --muted: #8e8e93;
+      --accent: #0a84ff;
+      --green: #30d158;
+      --orange: #ff9f0a;
+      --red: #ff453a;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
       position: fixed;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      left: 0;
+      inset: 0;
       width: 100%;
       height: 100%;
-      background: #0d0d0f;
-      color: #f5f5f7;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
       overflow: hidden;
       overscroll-behavior: none;
     }
+
     #editor-screen {
       display: flex;
       flex-direction: column;
-      justify-content: center;
-      align-items: center;
       gap: 10px;
       width: 100%;
+      max-width: 680px;
       height: 100%;
-      padding: calc(16px + env(safe-area-inset-top, 44px)) 16px calc(16px + env(safe-area-inset-bottom, 24px));
+      margin: 0 auto;
+      padding: calc(12px + env(safe-area-inset-top, 44px)) 16px calc(14px + env(safe-area-inset-bottom, 24px));
     }
-    .meta-row {
+
+    .topbar {
       display: flex;
-      flex-shrink: 0;
+      align-items: center;
+      justify-content: space-between;
       gap: 8px;
-      width: 100%;
-      max-width: 640px;
+      flex-shrink: 0;
     }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px rgba(48, 209, 88, 0.6);
+    }
+    .top-tools {
+      display: flex;
+      gap: 6px;
+    }
+    .chip-btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .chip-btn:active { opacity: 0.7; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .control-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
     #code-lang {
       flex: 0 0 auto;
-      max-width: 155px;
-      height: 44px;
-      background: #18181c;
-      color: #30d158;
-      border: 1px solid #2c2c32;
-      border-radius: 12px;
+      max-width: 165px;
+      height: 40px;
+      background: var(--surface-elevated);
+      color: var(--green);
+      border: 1px solid var(--border);
+      border-radius: 11px;
       padding: 0 10px;
       font-size: 13px;
       font-weight: 600;
       outline: none;
-      cursor: pointer;
     }
+
     #app-name {
       flex: 1;
       min-width: 0;
-      height: 44px;
-      background: #18181c;
-      color: #f5f5f7;
-      border: 1px solid #2c2c32;
-      border-radius: 12px;
+      height: 40px;
+      background: var(--surface-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 11px;
       padding: 0 12px;
-      font-size: 14px;
+      font-size: 13px;
       outline: none;
     }
+
     .picker-label {
       flex: 0 0 auto;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
-      height: 44px;
+      height: 40px;
       padding: 0 12px;
-      background: #18181c;
-      color: #e5e5ea;
-      border: 1px solid #2c2c32;
-      border-radius: 12px;
+      background: var(--surface-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 11px;
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
     }
-    #app-icon, #ipa-file {
-      display: none;
-    }
+    .picker-label:active { opacity: 0.75; }
+    #app-icon, #ipa-file { display: none; }
+
     #icon-preview {
-      width: 24px;
-      height: 24px;
+      width: 22px;
+      height: 22px;
       border-radius: 6px;
       object-fit: cover;
       background: #2c2c32;
       display: none;
     }
-    textarea {
+
+    #file-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: rgba(48, 209, 88, 0.08);
+      border: 1px solid rgba(48, 209, 88, 0.25);
+      font-size: 12px;
+    }
+    #file-banner-info {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #d1fae5;
+    }
+    #archive-entry-select {
+      display: none;
+      max-width: 170px;
+      height: 28px;
+      background: var(--surface-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0 6px;
+      font-size: 11px;
+      outline: none;
+    }
+
+    .editor-wrap {
+      flex: 1;
+      min-height: 150px;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .editor-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.02);
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .editor-tools {
+      display: flex;
+      gap: 10px;
+    }
+    .text-action {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      height: auto;
+      padding: 2px 4px;
+      cursor: pointer;
+    }
+    .text-action.danger { color: var(--red); }
+
+    textarea#code-input {
+      flex: 1;
       width: 100%;
-      max-width: 640px;
-      height: 34dvh;
-      min-height: 140px;
-      background: #18181c;
+      background: transparent;
       color: #e5e5ea;
-      border: 1px solid #2c2c32;
-      border-radius: 14px;
-      padding: 14px;
-      font-family: ui-monospace, SFMono-Regular, monospace;
-      font-size: 14px;
+      border: none;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13.5px;
+      line-height: 1.48;
       resize: none;
       outline: none;
     }
+
     .actions {
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.35fr;
+      gap: 8px;
       flex-shrink: 0;
-      gap: 10px;
-      width: 100%;
-      max-width: 640px;
     }
-    button {
-      flex: 1;
-      height: 52px;
+    .main-btn {
+      height: 50px;
       border: none;
       border-radius: 14px;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
       cursor: pointer;
-      transition: opacity 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.1s, opacity 0.15s;
     }
-    button:active { opacity: 0.75; }
-    #paste-btn { background: #2c2c32; color: #ffffff; }
-    #profile-btn { background: #30d158; color: #000000; }
-    #run-btn { background: #0a84ff; color: #ffffff; }
-    #runner-frame {
+    .main-btn:active { transform: scale(0.98); opacity: 0.85; }
+    #paste-btn { background: var(--surface-elevated); color: var(--text); border: 1px solid var(--border); }
+    #profile-btn { background: var(--green); color: #051b0c; }
+    #run-btn { background: var(--accent); color: #ffffff; }
+
+    /* Экран запуска с плавающей кнопкой возврата */
+    #runner-container {
       display: none;
       position: fixed;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      left: 0;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      z-index: 500;
+    }
+    #runner-frame {
       width: 100%;
       height: 100%;
       border: none;
-      background: #0d0d0f;
-      overflow: auto;
+      background: var(--bg);
     }
+    #back-to-editor-btn {
+      position: fixed;
+      top: calc(10px + env(safe-area-inset-top, 44px));
+      right: 14px;
+      z-index: 600;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(20, 20, 24, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Модальное окно профиля */
     #file-modal {
       display: none;
       position: fixed;
       inset: 0;
       z-index: 9999;
-      background: rgba(13, 13, 15, 0.96);
+      background: rgba(10, 10, 12, 0.96);
+      backdrop-filter: blur(10px);
       flex-direction: column;
       justify-content: center;
       align-items: center;
@@ -170,23 +328,24 @@
       color: #ffffff;
     }
     #close-modal-btn {
-      flex: 0 0 auto;
-      width: auto;
-      height: 38px;
+      height: 34px;
       padding: 0 14px;
       border-radius: 10px;
+      border: 1px solid var(--border);
       font-size: 13px;
-      background: #2c2c32;
+      font-weight: 600;
+      background: var(--surface-elevated);
       color: #ffffff;
+      cursor: pointer;
     }
     #profile-xml-preview {
       width: 100%;
       max-width: 640px;
       height: 36dvh;
       min-height: 150px;
-      background: #141418;
+      background: var(--surface);
       color: #d1d5db;
-      border: 1px solid #2c2c32;
+      border: 1px solid var(--border);
       border-radius: 14px;
       padding: 12px;
       font-family: ui-monospace, SFMono-Regular, monospace;
@@ -198,68 +357,105 @@
       width: 100%;
       max-width: 640px;
       font-size: 13px;
-      line-height: 1.4;
-      color: #a1a1aa;
+      line-height: 1.45;
+      color: var(--muted);
     }
     .modal-actions {
-      display: flex;
-      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
       gap: 10px;
       width: 100%;
       max-width: 640px;
     }
-    #save-file-btn { background: #30d158; color: #000000; }
-    #copy-xml-btn { background: #0a84ff; color: #ffffff; }
+    #save-file-btn { background: var(--green); color: #051b0c; }
+    #copy-xml-btn { background: var(--accent); color: #ffffff; }
   </style>
 </head>
 <body>
   <div id="editor-screen">
-    <div class="meta-row">
-      <select id="code-lang" aria-label="Язык или игровой движок">
-        <optgroup label="Игровые языки и движки">
-          <option value="gdscript">GDScript (Godot)</option>
-          <option value="csharp">C# (Unity)</option>
-          <option value="pico8">PICO-8 (Lua)</option>
-          <option value="renpy">Ren'Py (Novel)</option>
-          <option value="twine">Twine (Quest)</option>
-          <option value="ink">Ink (Narrative)</option>
-          <option value="canvas">Canvas 2D</option>
-          <option value="phaser">Phaser 3</option>
-          <option value="three">Three.js 3D</option>
-        </optgroup>
-        <optgroup label="Языки программирования">
-          <option value="cpp">C++</option>
-          <option value="python">Python</option>
-          <option value="lua">Lua</option>
-          <option value="js">JavaScript</option>
-          <option value="ts">TypeScript</option>
-          <option value="html">HTML</option>
-          <option value="sql">SQL</option>
-          <option value="md">Markdown</option>
-        </optgroup>
-      </select>
-      <input id="app-name" type="text" placeholder="Название ярлыка">
-      <label class="picker-label" for="ipa-file">
-        <span>IPA / Файл</span>
-      </label>
-      <input id="ipa-file" type="file" accept=".ipa,.zip,.gd,.cs,.p8,.rpy,.tw,.twee,.cpp,.cc,.cxx,.hpp,.h,.py,.js,.ts,.lua,.sql,.md,.html,.htm,.ink,.txt,application/octet-stream">
-      <label class="picker-label" for="app-icon">
-        <img id="icon-preview" alt="Icon">
-        <span id="icon-label-text">Иконка</span>
-      </label>
-      <input id="app-icon" type="file" accept="image/*">
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Game &amp; Code Runner</span>
+      </div>
+      <div class="top-tools">
+        <button id="demo-btn" class="chip-btn" type="button">Пример</button>
+        <button id="clear-btn" class="chip-btn" type="button">Очистить</button>
+      </div>
     </div>
-    <textarea id="code-input" placeholder="Вставьте код или загрузите файл (до 2 ГБ)..."></textarea>
+
+    <div class="card">
+      <div class="control-row">
+        <select id="code-lang" aria-label="Язык или игровой движок">
+          <optgroup label="Игровые языки и движки">
+            <option value="gdscript">GDScript (Godot)</option>
+            <option value="csharp">C# (Unity)</option>
+            <option value="pico8">PICO-8 (Lua)</option>
+            <option value="renpy">Ren'Py (Novel)</option>
+            <option value="twine">Twine (Quest)</option>
+            <option value="ink">Ink (Narrative)</option>
+            <option value="canvas">Canvas 2D</option>
+            <option value="phaser">Phaser 3</option>
+            <option value="three">Three.js 3D</option>
+          </optgroup>
+          <optgroup label="Языки программирования">
+            <option value="cpp">C++</option>
+            <option value="python">Python</option>
+            <option value="lua">Lua</option>
+            <option value="js">JavaScript</option>
+            <option value="ts">TypeScript</option>
+            <option value="html">HTML</option>
+            <option value="sql">SQL</option>
+            <option value="md">Markdown</option>
+          </optgroup>
+        </select>
+        <input id="app-name" type="text" placeholder="Имя ярлыка на экран">
+      </div>
+
+      <div class="control-row">
+        <label class="picker-label" style="flex:1" for="ipa-file">
+          <span>📦 Открыть .IPA / Архив / Код (до 2 ГБ)</span>
+        </label>
+        <input id="ipa-file" type="file" accept=".ipa,.zip,.gd,.cs,.p8,.rpy,.tw,.twee,.cpp,.cc,.cxx,.hpp,.h,.py,.js,.ts,.lua,.sql,.md,.html,.htm,.ink,.txt,application/octet-stream">
+
+        <label class="picker-label" for="app-icon">
+          <img id="icon-preview" alt="Icon">
+          <span id="icon-label-text">Иконка</span>
+        </label>
+        <input id="app-icon" type="file" accept="image/*">
+      </div>
+
+      <div id="file-banner">
+        <span id="file-banner-info"></span>
+        <select id="archive-entry-select" aria-label="Выбор скрипта из архива"></select>
+      </div>
+    </div>
+
+    <div class="editor-wrap">
+      <div class="editor-header">
+        <span id="code-stats">0 строк · 0 симв.</span>
+        <div class="editor-tools">
+          <button id="copy-code-btn" class="text-action" type="button">Копировать</button>
+        </div>
+      </div>
+      <textarea id="code-input" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="Вставьте код или загрузите файл (до 2 ГБ)..."></textarea>
+    </div>
+
     <div class="actions">
-      <button id="paste-btn" type="button">Вставить код</button>
-      <button id="profile-btn" type="button">Профиль</button>
-      <button id="run-btn" type="button">Запустить</button>
+      <button id="paste-btn" class="main-btn" type="button">Вставить</button>
+      <button id="profile-btn" class="main-btn" type="button">Профиль</button>
+      <button id="run-btn" class="main-btn" type="button">▶ Запустить</button>
     </div>
+  </div>
+
+  <div id="runner-container">
+    <button id="back-to-editor-btn" type="button">✕ Редактор</button>
+    <iframe id="runner-frame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"></iframe>
   </div>
 
   <div id="file-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-text">
     <div class="modal-header">
-      <div id="modal-title-text" class="modal-title">Файл профиля: code-runner.mobileconfig</div>
+      <div id="modal-title-text" class="modal-title">Профиль: code-runner.mobileconfig</div>
       <button id="close-modal-btn" type="button">Закрыть</button>
     </div>
     <textarea id="profile-xml-preview" readonly></textarea>
@@ -267,12 +463,10 @@
       Нажмите «Сохранить в Загрузки». В приложении «Файлы» проверьте имя code-runner.mobileconfig и откройте его для установки профиля.
     </div>
     <div class="modal-actions">
-      <button id="save-file-btn" type="button">Сохранить в Загрузки</button>
-      <button id="copy-xml-btn" type="button">Копировать</button>
+      <button id="save-file-btn" class="main-btn" type="button">Сохранить в Загрузки</button>
+      <button id="copy-xml-btn" class="main-btn" type="button">Копировать</button>
     </div>
   </div>
-
-  <iframe id="runner-frame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"></iframe>
 
   <script>
     const codeLangSelect = document.getElementById('code-lang');
@@ -281,12 +475,21 @@
     const appIconInput = document.getElementById('app-icon');
     const iconPreview = document.getElementById('icon-preview');
     const iconLabelText = document.getElementById('icon-label-text');
+    const fileBanner = document.getElementById('file-banner');
+    const fileBannerInfo = document.getElementById('file-banner-info');
+    const archiveEntrySelect = document.getElementById('archive-entry-select');
+    const codeStats = document.getElementById('code-stats');
     const codeInput = document.getElementById('code-input');
+    const demoBtn = document.getElementById('demo-btn');
+    const clearBtn = document.getElementById('clear-btn');
+    const copyCodeBtn = document.getElementById('copy-code-btn');
     const pasteBtn = document.getElementById('paste-btn');
     const profileBtn = document.getElementById('profile-btn');
     const runBtn = document.getElementById('run-btn');
     const editorScreen = document.getElementById('editor-screen');
+    const runnerContainer = document.getElementById('runner-container');
     const runnerFrame = document.getElementById('runner-frame');
+    const backToEditorBtn = document.getElementById('back-to-editor-btn');
     const fileModal = document.getElementById('file-modal');
     const closeModalBtn = document.getElementById('close-modal-btn');
     const profileXmlPreview = document.getElementById('profile-xml-preview');
@@ -298,7 +501,7 @@
       'gdscript', 'csharp', 'pico8', 'renpy', 'twine', 'ink',
       'canvas', 'phaser', 'three', 'cpp', 'python', 'lua', 'js', 'ts', 'html', 'sql', 'md'
     ];
-    const TAIL_BYTES = 262144;
+    const TAIL_BYTES = 524288; // 512 КБ с конца для оглавления крупных IPA/ZIP
     const HEAD_BYTES = 65536;
 
     const PLACEHOLDERS = {
@@ -323,6 +526,14 @@
 
     let currentProfileXml = '';
     let iconBase64 = '';
+    let lastArchiveFile = null;
+    let lastArchiveScripts = [];
+
+    function updateStats() {
+      const val = codeInput.value || '';
+      const lines = val ? val.split(/\r?\n/).length : 0;
+      codeStats.textContent = `${lines} строк · ${val.length} симв.`;
+    }
 
     const savedLang = localStorage.getItem('last_code_lang');
     if (savedLang && SUPPORTED_LANGS.includes(savedLang)) {
@@ -344,9 +555,46 @@
 
     function updatePlaceholder() {
       const lang = codeLangSelect.value;
-      codeInput.placeholder = `Вставьте код (${lang.toUpperCase()}) сюда или загрузите файл (до 2 ГБ)...\n\nПример:\n${PLACEHOLDERS[lang] || ''}`;
+      codeInput.placeholder = `Вставьте код (${lang.toUpperCase()}) сюда или откройте файл (до 2 ГБ)...\n\nПример:\n${PLACEHOLDERS[lang] || ''}`;
     }
     updatePlaceholder();
+
+    codeInput.addEventListener('input', () => {
+      updateStats();
+      localStorage.setItem('last_html_code', codeInput.value);
+    });
+
+    demoBtn.addEventListener('click', () => {
+      const demo = PLACEHOLDERS[codeLangSelect.value] || '';
+      codeInput.value = demo;
+      localStorage.setItem('last_html_code', demo);
+      updateStats();
+    });
+
+    clearBtn.addEventListener('click', () => {
+      codeInput.value = '';
+      localStorage.removeItem('last_html_code');
+      fileBanner.style.display = 'none';
+      archiveEntrySelect.style.display = 'none';
+      lastArchiveFile = null;
+      lastArchiveScripts = [];
+      updateStats();
+    });
+
+    copyCodeBtn.addEventListener('click', async () => {
+      if (!codeInput.value) return;
+      try {
+        await navigator.clipboard.writeText(codeInput.value);
+        copyCodeBtn.textContent = 'Скопировано';
+        setTimeout(() => { copyCodeBtn.textContent = 'Копировать'; }, 1200);
+      } catch (e) {}
+    });
+
+    backToEditorBtn.addEventListener('click', () => {
+      runnerFrame.srcdoc = '';
+      runnerContainer.style.display = 'none';
+      editorScreen.style.display = 'flex';
+    });
 
     async function readZipEntriesFromTail(file) {
       const start = Math.max(0, file.size - TAIL_BYTES);
@@ -467,6 +715,26 @@
       return { lang: 'python', code: pyCode, converted: true };
     }
 
+    async function loadArchiveScriptByIndex(idx) {
+      const entry = lastArchiveScripts[idx];
+      if (!lastArchiveFile || !entry) return;
+      const extractedCode = await extractSingleEntryFromZip(lastArchiveFile, entry);
+      if (!extractedCode) return;
+      const cleanCode = extractedCode.replace(/^\uFEFF/, '');
+      const detected = detectLanguage(cleanCode, entry.name) || 'python';
+      codeLangSelect.value = detected;
+      localStorage.setItem('last_code_lang', detected);
+      updatePlaceholder();
+      codeInput.value = cleanCode;
+      localStorage.setItem('last_html_code', cleanCode);
+      updateStats();
+    }
+
+    archiveEntrySelect.addEventListener('change', () => {
+      const idx = Number(archiveEntrySelect.value);
+      if (!Number.isNaN(idx)) loadArchiveScriptByIndex(idx);
+    });
+
     ipaFileInput.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       ipaFileInput.value = '';
@@ -482,31 +750,39 @@
 
         if (isZip || /\.(ipa|zip)$/i.test(file.name)) {
           const entries = await readZipEntriesFromTail(file);
-          const scriptEntry = entries.find(item =>
+          const scriptEntries = entries.filter(item =>
             /\.(gd|cs|p8|rpy|tw|twee|ink|cpp|cc|cxx|hpp|h|py|js|ts|lua|html|htm|sql|md)$/i.test(item.name) &&
             item.compSize > 0 &&
             item.compSize <= 262144
           );
 
-          if (scriptEntry) {
-            const extractedCode = await extractSingleEntryFromZip(file, scriptEntry);
-            if (extractedCode) {
-              const detected = detectLanguage(extractedCode, scriptEntry.name) || 'python';
-              codeLangSelect.value = detected;
-              localStorage.setItem('last_code_lang', detected);
-              updatePlaceholder();
-              codeInput.value = extractedCode;
-              localStorage.setItem('last_html_code', extractedCode);
-              return;
-            }
+          lastArchiveFile = file;
+          lastArchiveScripts = scriptEntries.slice(0, 40);
+
+          fileBanner.style.display = 'flex';
+          fileBannerInfo.textContent = `${file.name} (${sizeMb} МБ) · скриптов: ${scriptEntries.length}`;
+
+          if (lastArchiveScripts.length > 0) {
+            archiveEntrySelect.innerHTML = '';
+            lastArchiveScripts.forEach((item, i) => {
+              const opt = document.createElement('option');
+              opt.value = String(i);
+              const shortName = item.name.split('/').slice(-2).join('/');
+              opt.textContent = shortName;
+              archiveEntrySelect.appendChild(opt);
+            });
+            archiveEntrySelect.style.display = lastArchiveScripts.length > 1 ? 'block' : 'none';
+            await loadArchiveScriptByIndex(0);
+            return;
           }
 
+          archiveEntrySelect.style.display = 'none';
           const appFolder = entries.find(item => /^Payload\/[^/]+\.app\//i.test(item.name));
           const appBundleName = appFolder ? appFolder.name.split('/')[1] : 'не найдено';
           const samplePaths = entries.slice(0, 25).map(item => item.name);
 
           const pySummary = [
-            '# Анализ крупного IPA/ZIP архива (чтение только оглавления без загрузки в ОЗУ)',
+            '# Анализ крупного IPA/ZIP архива (чтение оглавления без загрузки в ОЗУ)',
             `file_name = ${JSON.stringify(file.name)}`,
             `size_mb = ${sizeMb}`,
             `size_gb = ${sizeGb}`,
@@ -527,10 +803,17 @@
           updatePlaceholder();
           codeInput.value = pySummary;
           localStorage.setItem('last_html_code', pySummary);
+          updateStats();
           return;
         }
 
-        const headText = await file.slice(0, HEAD_BYTES).text();
+        lastArchiveFile = null;
+        lastArchiveScripts = [];
+        archiveEntrySelect.style.display = 'none';
+        fileBanner.style.display = 'flex';
+        fileBannerInfo.textContent = `${file.name} (${sizeMb} МБ)`;
+
+        const headText = (await file.slice(0, HEAD_BYTES).text()).replace(/^\uFEFF/, '');
         const detected = detectLanguage(headText, file.name);
 
         if (detected && SUPPORTED_LANGS.includes(detected)) {
@@ -558,10 +841,12 @@
           codeInput.value = pyFallback;
           localStorage.setItem('last_html_code', pyFallback);
         }
+        updateStats();
       } catch (err) {
         const errPy = `print("Ошибка чтения файла:", ${JSON.stringify(err.message || String(err))})`;
         codeLangSelect.value = 'python';
         codeInput.value = errPy;
+        updateStats();
       }
     });
 
@@ -636,26 +921,28 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #0d0d0f;
+      background: #0a0a0c;
       color: #e5e5ea;
       font-family: ui-monospace, SFMono-Regular, monospace;
-      font-size: 14px;
-      line-height: 1.5;
+      font-size: 13.5px;
+      line-height: 1.55;
       padding: calc(18px + env(safe-area-inset-top, 44px)) 16px calc(24px + env(safe-area-inset-bottom, 24px));
     }
     .header {
       font-family: -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       color: #30d158;
       margin-bottom: 12px;
       padding-bottom: 8px;
-      border-bottom: 1px solid #2c2c32;
+      padding-right: 96px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     }
     #out { white-space: pre-wrap; word-break: break-word; }
     .err { color: #ff453a; }
+    .warn { color: #ff9f0a; }
     .muted { color: #8e8e93; }
     table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 13px; }
     th, td { border: 1px solid #2c2c32; padding: 6px 8px; text-align: left; }
@@ -731,9 +1018,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <style>
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0d0f; color: #e5e5ea; font-family: ui-monospace, monospace; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0a0a0c; color: #e5e5ea; font-family: ui-monospace, monospace; }
     canvas { display: block; width: 100vw; height: 100vh; }
-    #log { position: fixed; top: calc(12px + env(safe-area-inset-top, 44px)); left: 14px; right: 14px; font-size: 13px; color: #30d158; pointer-events: none; white-space: pre-wrap; }
+    #log { position: fixed; top: calc(12px + env(safe-area-inset-top, 44px)); left: 14px; right: 110px; font-size: 13px; color: #30d158; pointer-events: none; white-space: pre-wrap; }
   </style>
 </head>
 <body>
@@ -794,7 +1081,7 @@
         const delta = (now - last) / 1000;
         last = now;
         if (hooks._process) {
-          ctx.fillStyle = '#0d0d0f';
+          ctx.fillStyle = '#0a0a0c';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           hooks._process(delta);
         }
@@ -817,9 +1104,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <style>
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0d0f; color: #e5e5ea; font-family: ui-monospace, monospace; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0a0a0c; color: #e5e5ea; font-family: ui-monospace, monospace; }
     canvas { display: block; width: 100vw; height: 100vh; }
-    #log { position: fixed; top: calc(12px + env(safe-area-inset-top, 44px)); left: 14px; right: 14px; font-size: 13px; color: #30d158; pointer-events: none; white-space: pre-wrap; }
+    #log { position: fixed; top: calc(12px + env(safe-area-inset-top, 44px)); left: 14px; right: 110px; font-size: 13px; color: #30d158; pointer-events: none; white-space: pre-wrap; }
   </style>
 </head>
 <body>
@@ -859,7 +1146,7 @@
         Time.deltaTime = (now - last) / 1000;
         last = now;
         if (hooks.Update) {
-          ctx.fillStyle = '#0d0d0f';
+          ctx.fillStyle = '#0a0a0c';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           hooks.Update();
         }
@@ -1044,7 +1331,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <style>
     body {
-      margin: 0; background: #0d0d0f; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0; background: #0a0a0c; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
       padding: calc(22px + env(safe-area-inset-top, 44px)) 18px calc(28px + env(safe-area-inset-bottom, 24px));
       line-height: 1.6; font-size: 17px;
     }
@@ -1096,9 +1383,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <style>
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0d0f; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0a0a0c; }
     canvas { display: block; width: 100vw; height: 100vh; }
-    .err { position: fixed; top: 16px; left: 16px; right: 16px; color: #ff453a; font-family: monospace; font-size: 13px; white-space: pre-wrap; }
+    .err { position: fixed; top: 56px; left: 16px; right: 16px; color: #ff453a; font-family: monospace; font-size: 13px; white-space: pre-wrap; }
   </style>
 </head>
 <body>
@@ -1133,7 +1420,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <style>html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0d0f; }</style>
+  <style>html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0a0a0c; }</style>
 </head>
 <body>
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"><\/script>
@@ -1144,7 +1431,7 @@
       type: Phaser.AUTO,
       width: window.innerWidth,
       height: window.innerHeight,
-      backgroundColor: '#0d0d0f',
+      backgroundColor: '#0a0a0c',
       scene: hooks
     });
   <\/script>
@@ -1158,7 +1445,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <style>html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0d0f; }</style>
+  <style>html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0a0a0c; }</style>
 </head>
 <body>
   <script src="https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.min.js"><\/script>
@@ -1195,7 +1482,7 @@
   <style>
     * { box-sizing: border-box; }
     body {
-      margin: 0; background: #0d0d0f; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0; background: #0a0a0c; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
       padding: calc(20px + env(safe-area-inset-top, 44px)) 18px calc(28px + env(safe-area-inset-bottom, 24px));
     }
     p { line-height: 1.55; margin: 0 0 12px; font-size: 16px; }
@@ -1315,7 +1602,48 @@
             };
             const origLog = console.log;
             console.log = (...a) => { printLine(a.join('\\t')); origLog.apply(console, a); };
-            try { fengari.load(${encodedCode})(); } catch (e) { printLine(e.message || String(e), 'err'); }
+
+            function sanitizeLua(src) {
+              let clean = src.replace(/^\\uFEFF/, '');
+              // Заменяем # в начале строки (директивы/препроцессор) на комментарий --
+              clean = clean.replace(/^(\\s*)#(.*)$/gm, '$1-- #$2');
+              return clean;
+            }
+
+            const rawLua = ${encodedCode};
+            const preparedLua = sanitizeLua(rawLua);
+
+            // Песочница-заглушка для движковых скриптов (AmazingEngine / EffectHouse / Unity / LÖVE)
+            const enginePrelude = \`
+              local function make_proxy(name)
+                local mt = {}
+                mt.__index = function(_, k)
+                  return make_proxy(name .. "." .. tostring(k))
+                end
+                mt.__call = function(_, ...)
+                  print("[Engine API] " .. name .. "()")
+                  return make_proxy(name .. "_ret")
+                end
+                mt.__newindex = function(_, k, v)
+                  print("[Engine Set] " .. name .. "." .. tostring(k) .. " = " .. tostring(v))
+                end
+                return setmetatable({}, mt)
+              end
+              Amaz = Amaz or make_proxy("Amaz")
+              sys = sys or make_proxy("sys")
+              love = love or make_proxy("love")
+              exports = exports or {}
+            \` + "\\n";
+
+            try {
+              const chunk = fengari.load(enginePrelude + preparedLua);
+              chunk();
+              if (!out.childNodes.length) {
+                printLine('Скрипт Lua выполнен без ошибок (вывод в консоль пуст).', 'muted');
+              }
+            } catch (e) {
+              printLine(e.message || String(e), 'err');
+            }
           <\/script>`);
       }
 
@@ -1460,9 +1788,8 @@
 
       window.scrollTo(0, 0);
       editorScreen.style.display = 'none';
-      runnerFrame.style.display = 'block';
+      runnerContainer.style.display = 'block';
       runnerFrame.srcdoc = content;
-      runnerFrame.scrollTop = 0;
     }
 
     async function runFromGist(gistId, autoStart = false, langOverride) {
@@ -1478,6 +1805,7 @@
         if (!code) return;
         codeInput.value = code;
         localStorage.setItem('last_html_code', code);
+        updateStats();
         if (autoStart) runCode(code, langOverride);
       } catch (e) {}
     }
@@ -1509,6 +1837,7 @@
       const saved = localStorage.getItem('last_html_code');
       if (saved) codeInput.value = saved;
     }
+    updateStats();
 
     pasteBtn.addEventListener('click', async () => {
       try {
@@ -1516,6 +1845,7 @@
         if (text) {
           codeInput.value = text;
           localStorage.setItem('last_html_code', text);
+          updateStats();
           window.scrollTo(0, 0);
         }
       } catch (e) { codeInput.focus(); }
@@ -1533,6 +1863,7 @@
 
       codeLangSelect.value = lang;
       codeInput.value = code;
+      updateStats();
       currentProfileXml = buildProfileXml(code, lang);
       profileXmlPreview.value = currentProfileXml;
       modalStatusHint.textContent =
