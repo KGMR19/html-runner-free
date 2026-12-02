@@ -85,51 +85,72 @@
       background: #ffffff;
       overflow: auto;
     }
-    #safari-loading-overlay {
+    #file-modal {
       display: none;
       position: fixed;
       inset: 0;
       z-index: 9999;
-      background: rgba(13, 13, 15, 0.94);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      background: rgba(13, 13, 15, 0.96);
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      text-align: center;
-      gap: 18px;
-      padding: calc(24px + env(safe-area-inset-top, 44px)) 24px calc(24px + env(safe-area-inset-bottom, 24px));
+      gap: 12px;
+      padding: calc(18px + env(safe-area-inset-top, 44px)) 16px calc(18px + env(safe-area-inset-bottom, 24px));
     }
-    .spinner {
-      width: 44px;
-      height: 44px;
-      border: 4px solid rgba(255, 255, 255, 0.18);
-      border-top-color: #30d158;
-      border-radius: 50%;
-      animation: spin 0.9s linear infinite;
+    .modal-header {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
     }
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-    .loading-title {
-      font-size: 18px;
+    .modal-title {
+      font-size: 16px;
       font-weight: 600;
       color: #ffffff;
     }
-    .loading-hint {
-      max-width: 340px;
-      font-size: 14px;
-      line-height: 1.45;
-      color: #a1a1aa;
-    }
-    #open-safari-btn {
+    #close-modal-btn {
       flex: 0 0 auto;
       width: auto;
-      min-width: 210px;
-      padding: 0 22px;
-      background: #30d158;
-      color: #000000;
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      background: #2c2c32;
+      color: #ffffff;
     }
+    #profile-xml-preview {
+      width: 100%;
+      max-width: 640px;
+      height: 36dvh;
+      min-height: 150px;
+      background: #141418;
+      color: #d1d5db;
+      border: 1px solid #2c2c32;
+      border-radius: 14px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 12px;
+      line-height: 1.4;
+      resize: none;
+    }
+    .modal-hint {
+      width: 100%;
+      max-width: 640px;
+      font-size: 13px;
+      line-height: 1.4;
+      color: #a1a1aa;
+    }
+    .modal-actions {
+      display: flex;
+      flex-shrink: 0;
+      gap: 10px;
+      width: 100%;
+      max-width: 640px;
+    }
+    #save-file-btn { background: #30d158; color: #000000; }
+    #copy-xml-btn { background: #0a84ff; color: #ffffff; }
   </style>
 </head>
 <body>
@@ -142,11 +163,19 @@
     </div>
   </div>
 
-  <div id="safari-loading-overlay" aria-live="polite">
-    <div class="spinner"></div>
-    <div class="loading-title">Идёт загрузка...</div>
-    <div class="loading-hint">Нажмите кнопку ниже, чтобы открыть страницу в Safari и скачать профиль.</div>
-    <button id="open-safari-btn" type="button">Открыть в Safari</button>
+  <div id="file-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-text">
+    <div class="modal-header">
+      <div id="modal-title-text" class="modal-title">Файл профиля: html-runner.mobileconfig</div>
+      <button id="close-modal-btn" type="button">Закрыть</button>
+    </div>
+    <textarea id="profile-xml-preview" readonly></textarea>
+    <div id="modal-status-hint" class="modal-hint">
+      Нажмите «Сохранить в Загрузки». Если файл сохранится с другим расширением — в «Файлах» переименуйте его в html-runner.mobileconfig и откройте для установки профиля.
+    </div>
+    <div class="modal-actions">
+      <button id="save-file-btn" type="button">Сохранить в Загрузки</button>
+      <button id="copy-xml-btn" type="button">Копировать</button>
+    </div>
   </div>
 
   <iframe id="runner-frame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"></iframe>
@@ -158,10 +187,14 @@
     const runBtn = document.getElementById('run-btn');
     const editorScreen = document.getElementById('editor-screen');
     const runnerFrame = document.getElementById('runner-frame');
-    const loadingOverlay = document.getElementById('safari-loading-overlay');
-    const openSafariBtn = document.getElementById('open-safari-btn');
+    const fileModal = document.getElementById('file-modal');
+    const closeModalBtn = document.getElementById('close-modal-btn');
+    const profileXmlPreview = document.getElementById('profile-xml-preview');
+    const modalStatusHint = document.getElementById('modal-status-hint');
+    const saveFileBtn = document.getElementById('save-file-btn');
+    const copyXmlBtn = document.getElementById('copy-xml-btn');
 
-    let pendingProfileUrl = location.href.split('#')[0];
+    let currentProfileXml = '';
 
     function escapeXml(str) {
       return String(str)
@@ -191,9 +224,67 @@
       });
     }
 
-    function isStandaloneMode() {
-      return window.navigator.standalone === true ||
-        window.matchMedia('(display-mode: standalone)').matches;
+    function buildProfileXml(html) {
+      const baseUrl = location.href.split('#')[0];
+      const encoded = encodeHtml(html);
+      const targetUrl = encoded.length <= 8000
+        ? `${baseUrl}#autorun=1&code=${encoded}`
+        : `${baseUrl}#autorun=1`;
+
+      if (encoded.length > 8000) {
+        localStorage.setItem('last_html_code', html);
+      }
+
+      const profileUuid = makeUuid();
+      const clipUuid = makeUuid();
+
+      return (
+        `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n` +
+        `<plist version="1.0">\n` +
+        `<dict>\n` +
+        `  <key>PayloadContent</key>\n` +
+        `  <array>\n` +
+        `    <dict>\n` +
+        `      <key>FullScreen</key>\n` +
+        `      <true/>\n` +
+        `      <key>IsRemovable</key>\n` +
+        `      <true/>\n` +
+        `      <key>Label</key>\n` +
+        `      <string>HTML Runner</string>\n` +
+        `      <key>PayloadDescription</key>\n` +
+        `      <string>HTML Runner WebClip</string>\n` +
+        `      <key>PayloadDisplayName</key>\n` +
+        `      <string>HTML Runner</string>\n` +
+        `      <key>PayloadIdentifier</key>\n` +
+        `      <string>com.kgmr19.webclip.${clipUuid}</string>\n` +
+        `      <key>PayloadType</key>\n` +
+        `      <string>com.apple.webClip.managed</string>\n` +
+        `      <key>PayloadUUID</key>\n` +
+        `      <string>${clipUuid}</string>\n` +
+        `      <key>PayloadVersion</key>\n` +
+        `      <integer>1</integer>\n` +
+        `      <key>PrecomposedIcon</key>\n` +
+        `      <true/>\n` +
+        `      <key>URL</key>\n` +
+        `      <string>${escapeXml(targetUrl)}</string>\n` +
+        `    </dict>\n` +
+        `  </array>\n` +
+        `  <key>PayloadDisplayName</key>\n` +
+        `  <string>HTML Runner</string>\n` +
+        `  <key>PayloadIdentifier</key>\n` +
+        `  <string>com.kgmr19.profile.${profileUuid}</string>\n` +
+        `  <key>PayloadRemovalDisallowed</key>\n` +
+        `  <false/>\n` +
+        `  <key>PayloadType</key>\n` +
+        `  <string>Configuration</string>\n` +
+        `  <key>PayloadUUID</key>\n` +
+        `  <string>${profileUuid}</string>\n` +
+        `  <key>PayloadVersion</key>\n` +
+        `  <integer>1</integer>\n` +
+        `</dict>\n` +
+        `</plist>`
+      );
     }
 
     function runCode(html) {
@@ -276,86 +367,36 @@
       runCode(codeInput.value);
     });
 
-    openSafariBtn.addEventListener('click', () => {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(pendingProfileUrl).catch(() => {});
-      }
-      const win = window.open(pendingProfileUrl, '_blank', 'noopener,noreferrer');
-      if (!win) {
-        location.assign(pendingProfileUrl);
-      }
-    });
-
     profileBtn.addEventListener('click', () => {
       const html = codeInput.value.trim() || '<h1>Hello</h1>';
-      const baseUrl = location.href.split('#')[0];
-      const encoded = encodeHtml(html);
-      const targetUrl = encoded.length <= 8000
-        ? `${baseUrl}#autorun=1&code=${encoded}`
-        : `${baseUrl}#autorun=1`;
+      currentProfileXml = buildProfileXml(html);
+      profileXmlPreview.value = currentProfileXml;
+      modalStatusHint.textContent =
+        'Нажмите «Сохранить в Загрузки». В приложении «Файлы» проверьте имя html-runner.mobileconfig и откройте его для установки профиля.';
+      fileModal.style.display = 'flex';
+    });
 
-      pendingProfileUrl = targetUrl;
+    closeModalBtn.addEventListener('click', () => {
+      fileModal.style.display = 'none';
+    });
 
-      if (encoded.length > 8000) {
-        localStorage.setItem('last_html_code', html);
-      }
+    saveFileBtn.addEventListener('click', async () => {
+      try {
+        const file = new File([currentProfileXml], 'html-runner.mobileconfig', {
+          type: 'application/x-apple-aspen-config'
+        });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: 'html-runner.mobileconfig'
+          });
+          modalStatusHint.textContent =
+            'Если вы сохранили файл через «Сохранить в Файлы», откройте «Файлы → Загрузки» и нажмите на html-runner.mobileconfig.';
+          return;
+        }
+      } catch (e) {}
 
-      if (isStandaloneMode()) {
-        loadingOverlay.style.display = 'flex';
-        return;
-      }
-
-      const profileUuid = makeUuid();
-      const clipUuid = makeUuid();
-
-      const xml =
-        `<?xml version="1.0" encoding="UTF-8"?>\n` +
-        `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n` +
-        `<plist version="1.0">\n` +
-        `<dict>\n` +
-        `  <key>PayloadContent</key>\n` +
-        `  <array>\n` +
-        `    <dict>\n` +
-        `      <key>FullScreen</key>\n` +
-        `      <true/>\n` +
-        `      <key>IsRemovable</key>\n` +
-        `      <true/>\n` +
-        `      <key>Label</key>\n` +
-        `      <string>HTML Runner</string>\n` +
-        `      <key>PayloadDescription</key>\n` +
-        `      <string>HTML Runner WebClip</string>\n` +
-        `      <key>PayloadDisplayName</key>\n` +
-        `      <string>HTML Runner</string>\n` +
-        `      <key>PayloadIdentifier</key>\n` +
-        `      <string>com.kgmr19.webclip.${clipUuid}</string>\n` +
-        `      <key>PayloadType</key>\n` +
-        `      <string>com.apple.webClip.managed</string>\n` +
-        `      <key>PayloadUUID</key>\n` +
-        `      <string>${clipUuid}</string>\n` +
-        `      <key>PayloadVersion</key>\n` +
-        `      <integer>1</integer>\n` +
-        `      <key>PrecomposedIcon</key>\n` +
-        `      <true/>\n` +
-        `      <key>URL</key>\n` +
-        `      <string>${escapeXml(targetUrl)}</string>\n` +
-        `    </dict>\n` +
-        `  </array>\n` +
-        `  <key>PayloadDisplayName</key>\n` +
-        `  <string>HTML Runner</string>\n` +
-        `  <key>PayloadIdentifier</key>\n` +
-        `  <string>com.kgmr19.profile.${profileUuid}</string>\n` +
-        `  <key>PayloadRemovalDisallowed</key>\n` +
-        `  <false/>\n` +
-        `  <key>PayloadType</key>\n` +
-        `  <string>Configuration</string>\n` +
-        `  <key>PayloadUUID</key>\n` +
-        `  <string>${profileUuid}</string>\n` +
-        `  <key>PayloadVersion</key>\n` +
-        `  <integer>1</integer>\n` +
-        `</dict>\n` +
-        `</plist>`;
-
-      const dataUrl = 'data:application/x-apple-aspen-config;charset=utf-8,' + encodeURIComponent(xml);
+      const dataUrl = 'data:application/x-apple-aspen-config;charset=utf-8,' + encodeURIComponent(currentProfileXml);
       const a = document.createElement('a');
       a.href = dataUrl;
       a.download = 'html-runner.mobileconfig';
@@ -363,6 +404,23 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
+      modalStatusHint.textContent =
+        'Запущено скачивание html-runner.mobileconfig. Проверьте папку «Загрузки» в приложении «Файлы».';
+    });
+
+    copyXmlBtn.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(currentProfileXml);
+          modalStatusHint.textContent =
+            'XML-код скопирован. Его можно вставить в текстовый файл и переименовать в html-runner.mobileconfig.';
+          return;
+        }
+      } catch (e) {}
+      profileXmlPreview.select();
+      document.execCommand('copy');
+      modalStatusHint.textContent =
+        'XML-код выделен и скопирован.';
     });
 
     if ('serviceWorker' in navigator) {
