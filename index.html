@@ -34,7 +34,7 @@
       gap: 16px;
       width: 100%;
       height: 100%;
-      padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+      padding: calc(20px + env(safe-area-inset-top, 44px)) 20px calc(20px + env(safe-area-inset-bottom, 24px));
     }
     textarea {
       width: 100%;
@@ -126,9 +126,13 @@
       const trimmed = (html || '').trim();
       if (!trimmed) return;
       localStorage.setItem('last_html_code', trimmed);
+
+      const safeStyle = `<style>html,body{margin:0;min-height:100%;background:#ffffff;padding:calc(20px + env(safe-area-inset-top,44px)) 20px calc(20px + env(safe-area-inset-bottom,24px));box-sizing:border-box;font-family:-apple-system,sans-serif;}</style>`;
+      const hasHead = /<head[\s>]/i.test(trimmed);
       const content = /<[a-z][\s\S]*>/i.test(trimmed)
-        ? trimmed
-        : `<!DOCTYPE html><html><body style="margin:0;padding:20px;background:#ffffff;color:#111111;font-family:-apple-system,sans-serif;font-size:18px;">${escapeXml(trimmed)}</body></html>`;
+        ? (hasHead ? trimmed.replace(/<head([^>]*)>/i, `<head$1>${safeStyle}`) : `${safeStyle}${trimmed}`)
+        : `<!DOCTYPE html><html><head>${safeStyle}</head><body>${escapeXml(trimmed)}</body></html>`;
+
       window.scrollTo(0, 0);
       editorScreen.style.display = 'none';
       runnerFrame.style.display = 'block';
