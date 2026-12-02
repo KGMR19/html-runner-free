@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Code Runner">
+  <meta name="apple-mobile-web-app-title" content="Game & Code Runner">
   <meta name="theme-color" content="#0d0d0f">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
-  <title>Code Runner</title>
+  <title>Game & Code Runner</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -45,7 +45,7 @@
     }
     #code-lang {
       flex: 0 0 auto;
-      max-width: 150px;
+      max-width: 155px;
       height: 44px;
       background: #18181c;
       color: #30d158;
@@ -216,30 +216,39 @@
   <div id="editor-screen">
     <div class="meta-row">
       <select id="code-lang" aria-label="Язык или игровой движок">
-        <option value="python">Python</option>
-        <option value="canvas">Canvas 2D Game</option>
-        <option value="phaser">Phaser (JS)</option>
-        <option value="three">Three.js (3D)</option>
-        <option value="ink">Ink (Story/RPG)</option>
-        <option value="html">HTML</option>
-        <option value="js">JavaScript</option>
-        <option value="ts">TypeScript</option>
-        <option value="lua">Lua</option>
-        <option value="sql">SQL</option>
-        <option value="md">Markdown</option>
+        <optgroup label="Игровые языки и движки">
+          <option value="gdscript">GDScript (Godot)</option>
+          <option value="csharp">C# (Unity)</option>
+          <option value="pico8">PICO-8 (Lua)</option>
+          <option value="renpy">Ren'Py (Novel)</option>
+          <option value="twine">Twine (Quest)</option>
+          <option value="ink">Ink (Narrative)</option>
+          <option value="canvas">Canvas 2D</option>
+          <option value="phaser">Phaser 3</option>
+          <option value="three">Three.js 3D</option>
+        </optgroup>
+        <optgroup label="Языки программирования">
+          <option value="python">Python</option>
+          <option value="lua">Lua</option>
+          <option value="js">JavaScript</option>
+          <option value="ts">TypeScript</option>
+          <option value="html">HTML</option>
+          <option value="sql">SQL</option>
+          <option value="md">Markdown</option>
+        </optgroup>
       </select>
       <input id="app-name" type="text" placeholder="Название ярлыка">
       <label class="picker-label" for="ipa-file">
         <span>IPA / Файл</span>
       </label>
-      <input id="ipa-file" type="file" accept=".ipa,.zip,.py,.js,.ts,.lua,.sql,.md,.html,.htm,.ink,.txt,application/octet-stream">
+      <input id="ipa-file" type="file" accept=".ipa,.zip,.gd,.cs,.p8,.rpy,.tw,.twee,.py,.js,.ts,.lua,.sql,.md,.html,.htm,.ink,.txt,application/octet-stream">
       <label class="picker-label" for="app-icon">
         <img id="icon-preview" alt="Icon">
         <span id="icon-label-text">Иконка</span>
       </label>
       <input id="app-icon" type="file" accept="image/*">
     </div>
-    <textarea id="code-input" placeholder="Вставьте код или загрузите .ipa / файл (до 2 ГБ)..."></textarea>
+    <textarea id="code-input" placeholder="Вставьте игровой код или загрузите файл (до 2 ГБ)..."></textarea>
     <div class="actions">
       <button id="paste-btn" type="button">Вставить код</button>
       <button id="profile-btn" type="button">Профиль</button>
@@ -284,20 +293,28 @@
     const saveFileBtn = document.getElementById('save-file-btn');
     const copyXmlBtn = document.getElementById('copy-xml-btn');
 
-    const SUPPORTED_LANGS = ['python', 'canvas', 'phaser', 'three', 'ink', 'html', 'js', 'ts', 'lua', 'sql', 'md'];
-    const TAIL_BYTES = 262144; // Читаем только последние 256 КБ для оглавления ZIP/IPA
-    const HEAD_BYTES = 65536;  // И первые 64 КБ для определения текстового кода
+    const SUPPORTED_LANGS = [
+      'gdscript', 'csharp', 'pico8', 'renpy', 'twine', 'ink',
+      'canvas', 'phaser', 'three', 'python', 'lua', 'js', 'ts', 'html', 'sql', 'md'
+    ];
+    const TAIL_BYTES = 262144;
+    const HEAD_BYTES = 65536;
 
     const PLACEHOLDERS = {
-      python: 'print("Привет из Python!")\nfor i in range(1, 4):\n    print(f"Квадрат {i} = {i*i}")',
+      gdscript: 'extends Node2D\n\nvar x = 80.0\nvar speed = 140.0\n\nfunc _ready():\n\tprint("Godot GDScript запущен!")\n\nfunc _process(delta):\n\tx += speed * delta\n\tif x > 280 or x < 40:\n\t\tspeed = -speed\n\tdraw_circle(x, 180, 22, "#30d158")',
+      csharp: 'using UnityEngine;\n\npublic class Player : MonoBehaviour {\n    float x = 80f;\n    float speed = 150f;\n\n    void Start() {\n        Debug.Log("Unity C# скрипт запущен!");\n    }\n\n    void Update() {\n        x += speed * Time.deltaTime;\n        if (x > 280f || x < 40f) speed = -speed;\n        DrawBox(x, 180f, 44f, 44f, "#0a84ff");\n    }\n}',
+      pico8: 'x = 64\ny = 64\ndx = 2\ndy = 1.5\n\nfunction _update()\n  x = x + dx\n  y = y + dy\n  if x < 8 or x > 120 then dx = -dx end\n  if y < 8 or y > 120 then dy = -dy end\nend\n\nfunction _draw()\n  cls(1)\n  circfill(x, y, 6, 11)\n  print("PICO-8 LUA", 42, 10, 7)\nend',
+      renpy: 'label start:\n    "Вы просыпаетесь на борту орбитальной станции."\n    "Алиса" "Системы навигации отключены. Что делаем?"\n    menu:\n        "Перезагрузить реактор":\n            jump reactor\n        "Проверить шлюз":\n            jump airlock\n\nlabel reactor:\n    "Алиса" "Энергия восстановлена! Курс на Землю проложен."\n    return\n\nlabel airlock:\n    "Шлюз герметичен, но за стеклом виден неизвестный корабль."\n    return',
+      twine: ':: Start\nПеред вами развилка в старом лесу.\n[[Пойти по освещённой тропе->Path]]\n[[Свернуть в тёмную чащу->Forest]]\n\n:: Path\nВы выходите к уютной таверне. Победа!\n[[Начать заново->Start]]\n\n:: Forest\nВ чаще вы находите древний сундук с золотом!\n[[Начать заново->Start]]',
+      ink: 'Вы стоите у входа в подземелье.\n* Открыть дверь -> door\n* Осмотреть факел -> torch\n\n=== door ===\nДверь заперта на ржавый замок.\n* Вернуться -> DONE\n\n=== torch ===\nФакел ярко освещает стены. Вы нашли ключ!\n* Вернуться -> DONE',
       canvas: 'let x = 60, y = 120, vx = 3;\nfunction update(ctx, w, h) {\n  ctx.fillStyle = "#111827";\n  ctx.fillRect(0, 0, w, h);\n  x += vx;\n  if (x < 20 || x > w - 20) vx *= -1;\n  ctx.fillStyle = "#30d158";\n  ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.fill();\n}',
       phaser: 'function create() {\n  const txt = this.add.text(40, 80, "Phaser 3 работает!", { fontSize: "24px", color: "#30d158" });\n  this.tweens.add({ targets: txt, y: 180, duration: 900, yoyo: true, repeat: -1 });\n}',
       three: 'function init(scene, camera, renderer, THREE) {\n  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), new THREE.MeshNormalMaterial());\n  scene.add(mesh);\n  return () => { mesh.rotation.x += 0.015; mesh.rotation.y += 0.02; };\n}',
-      ink: 'Вы стоите у входа в подземелье.\n* Открыть дверь -> door\n* Осмотреть факел -> torch\n\n=== door ===\nДверь заперта на ржавый замок.\n* Вернуться -> DONE\n\n=== torch ===\nФакел ярко освещает стены. Вы нашли ключ!\n* Вернуться -> DONE',
-      html: '<h1>Привет, мир!</h1>',
+      python: 'print("Привет из Python!")\nfor i in range(1, 4):\n    print(f"Квадрат {i} = {i*i}")',
+      lua: 'print("Привет из Lua!")\nfor i = 1, 3 do print("Элемент", i) end',
       js: 'console.log("Привет из JavaScript!");\nfor (let i = 1; i <= 3; i++) console.log("Шаг", i);',
       ts: 'const greet = (name: string): string => `Привет, ${name}!`;\nconsole.log(greet("TypeScript"));',
-      lua: 'print("Привет из Lua!")\nfor i = 1, 3 do print("Элемент", i) end',
+      html: '<h1>Привет, мир!</h1>',
       sql: 'CREATE TABLE users (id INT, name TEXT);\nINSERT INTO users VALUES (1, "Анна"), (2, "Максим");\nSELECT * FROM users;',
       md: '# Заголовок\n\nТекст на **Markdown** со списком:\n- Пункт 1\n- Пункт 2'
     };
@@ -329,7 +346,6 @@
     }
     updatePlaceholder();
 
-    // Читаем список файлов из Central Directory в конце 1-2 ГБ ZIP/IPA архива
     async function readZipEntriesFromTail(file) {
       const start = Math.max(0, file.size - TAIL_BYTES);
       const buf = await file.slice(start, file.size).arrayBuffer();
@@ -339,13 +355,7 @@
       const entries = [];
 
       for (let i = 0; i <= bytes.length - 46; i++) {
-        // Сигнатура Central Directory File Header: 0x02014b50 (PK\x01\x02)
-        if (
-          bytes[i] === 0x50 &&
-          bytes[i + 1] === 0x4b &&
-          bytes[i + 2] === 0x01 &&
-          bytes[i + 3] === 0x02
-        ) {
+        if (bytes[i] === 0x50 && bytes[i + 1] === 0x4b && bytes[i + 2] === 0x01 && bytes[i + 3] === 0x02) {
           const method = view.getUint16(i + 10, true);
           const compSize = view.getUint32(i + 20, true);
           const uncompSize = view.getUint32(i + 24, true);
@@ -364,7 +374,6 @@
       return entries;
     }
 
-    // Точечное извлечение одного небольшого файла из 2 ГБ архива по его смещению
     async function extractSingleEntryFromZip(file, entry) {
       if (!entry || entry.compSize > 524288 || entry.localHeaderOffset >= file.size) return null;
       const headerSlice = await file.slice(entry.localHeaderOffset, entry.localHeaderOffset + 30).arrayBuffer();
@@ -376,25 +385,30 @@
       const dataStart = entry.localHeaderOffset + 30 + nameLen + extraLen;
       const compressedChunk = file.slice(dataStart, dataStart + entry.compSize);
 
-      if (entry.method === 0) {
-        return await compressedChunk.text();
-      }
+      if (entry.method === 0) return await compressedChunk.text();
       if (entry.method === 8 && typeof DecompressionStream !== 'undefined') {
         const ds = new DecompressionStream('deflate-raw');
-        const decompressedStream = compressedChunk.stream().pipeThrough(ds);
-        return await new Response(decompressedStream).text();
+        return await new Response(compressedChunk.stream().pipeThrough(ds)).text();
       }
       return null;
     }
 
     function detectLanguage(text, fileName = '') {
       const lowerName = (fileName || '').toLowerCase();
+      if (lowerName.endsWith('.gd')) return 'gdscript';
+      if (lowerName.endsWith('.cs')) return 'csharp';
+      if (lowerName.endsWith('.p8')) return 'pico8';
+      if (lowerName.endsWith('.rpy')) return 'renpy';
+      if (lowerName.endsWith('.tw') || lowerName.endsWith('.twee')) return 'twine';
+      if (lowerName.endsWith('.ink')) return 'ink';
       if (lowerName.endsWith('.py')) return 'python';
       if (lowerName.endsWith('.ts') || lowerName.endsWith('.tsx')) return 'ts';
-      if (lowerName.endsWith('.lua')) return 'lua';
+      if (lowerName.endsWith('.lua')) {
+        if (/function\s+_(init|update|draw)\b|circfill|rectfill|cls\(/i.test(text)) return 'pico8';
+        return 'lua';
+      }
       if (lowerName.endsWith('.sql')) return 'sql';
       if (lowerName.endsWith('.md') || lowerName.endsWith('.markdown')) return 'md';
-      if (lowerName.endsWith('.ink')) return 'ink';
       if (lowerName.endsWith('.html') || lowerName.endsWith('.htm')) return 'html';
       if (lowerName.endsWith('.js') || lowerName.endsWith('.mjs')) {
         if (/Phaser\.|this\.add\.text/i.test(text)) return 'phaser';
@@ -405,11 +419,16 @@
 
       const head = text.slice(0, 4000).trim();
       if (!head) return null;
+      if (/^\s*extends\s+\w+|func\s+_(ready|process|physics_process)\b/m.test(head)) return 'gdscript';
+      if (/using\s+UnityEngine|class\s+\w+\s*:\s*MonoBehaviour|Debug\.Log\(/m.test(head)) return 'csharp';
+      if (/function\s+_(init|update|draw)\s*\(\)|circfill\s*\(|cls\s*\(/m.test(head)) return 'pico8';
+      if (/^\s*label\s+\w+\s*:|^\s*menu\s*:/m.test(head)) return 'renpy';
+      if (/^\s*::\s*\w+|\[\[.+->.+\]\]/m.test(head)) return 'twine';
+      if (/^\s*===\s*\w+\s*===|^\s*\*\s+.+\s*->\s*\w+/m.test(head)) return 'ink';
       if (/^\s*(def |import |from .+ import |print\()/m.test(head)) return 'python';
       if (/interface\s+\w+|:\s*(string|number|boolean|void)\b/.test(head)) return 'ts';
       if (/\bfunction\s+\w+\s*\(.*\)\s*[\r\n]+[\s\S]*\bend\b/.test(head)) return 'lua';
       if (/^\s*(SELECT|INSERT|CREATE\s+TABLE|UPDATE|DELETE)\b/im.test(head)) return 'sql';
-      if (/^\s*===\s*\w+\s*===|^\s*\*\s+.+\s*->\s*\w+/m.test(head)) return 'ink';
       if (/Phaser\./i.test(head)) return 'phaser';
       if (/THREE\./i.test(head)) return 'three';
       if (/getContext\(['"]2d['"]\)/i.test(head)) return 'canvas';
@@ -459,9 +478,8 @@
 
         if (isZip || /\.(ipa|zip)$/i.test(file.name)) {
           const entries = await readZipEntriesFromTail(file);
-
           const scriptEntry = entries.find(item =>
-            /\.(py|js|ts|lua|html|htm|ink|sql|md)$/i.test(item.name) &&
+            /\.(gd|cs|p8|rpy|tw|twee|ink|py|js|ts|lua|html|htm|sql|md)$/i.test(item.name) &&
             item.compSize > 0 &&
             item.compSize <= 262144
           );
@@ -651,6 +669,371 @@
     function buildRunnerDocument(code, lang) {
       const encodedCode = JSON.stringify(code);
 
+      if (lang === 'gdscript') {
+        return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0d0f; color: #e5e5ea; font-family: ui-monospace, monospace; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #log { position: fixed; top: calc(12px + env(safe-area-inset-top, 44px)); left: 14px; right: 14px; font-size: 13px; color: #30d158; pointer-events: none; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="log"></div>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const logEl = document.getElementById('log');
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    resize(); window.addEventListener('resize', resize);
+
+    const print = (...a) => { logEl.textContent += a.join(' ') + '\\n'; };
+    const draw_circle = (x, y, r, col = '#30d158') => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+    const draw_rect = (x, y, w, h, col = '#0a84ff') => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+
+    function transpileGD(gd) {
+      const lines = gd.split(/\\r?\\n/);
+      const out = [];
+      const stack = [0];
+      for (let raw of lines) {
+        const stripped = raw.replace(/#.*$/, '');
+        if (!stripped.trim() || /^\s*(extends|class_name)\b/.test(stripped)) continue;
+        const indent = raw.match(/^\s*/)[0].replace(/\t/g, '    ').length;
+        while (stack.length > 1 && indent < stack[stack.length - 1]) {
+          stack.pop();
+          out.push(' '.repeat(stack[stack.length - 1]) + '}');
+        }
+        let line = stripped.trim()
+          .replace(/^var\s+/, 'let ')
+          .replace(/^const\s+/, 'const ')
+          .replace(/^func\s+([a-zA-Z0-9_]+)\s*\(([^)]*)\)\s*:/, 'function $1($2) {')
+          .replace(/^if\s+(.+):$/, 'if ($1) {')
+          .replace(/^elif\s+(.+):$/, '} else if ($1) {')
+          .replace(/^else\s*:$/, '} else {')
+          .replace(/^while\s+(.+):$/, 'while ($1) {')
+          .replace(/\band\b/g, '&&')
+          .replace(/\bor\b/g, '||')
+          .replace(/\bnot\b/g, '!');
+        if (line.endsWith('{')) {
+          out.push(' '.repeat(indent) + line);
+          stack.push(indent + 4);
+        } else {
+          out.push(' '.repeat(indent) + line + ';');
+        }
+      }
+      while (stack.length > 1) { stack.pop(); out.push('}'); }
+      out.push('return { _ready: typeof _ready === "function" ? _ready : null, _process: typeof _process === "function" ? _process : null };');
+      return out.join('\\n');
+    }
+
+    try {
+      const jsBody = transpileGD(${encodedCode});
+      const hooks = (new Function('print', 'draw_circle', 'draw_rect', jsBody))(print, draw_circle, draw_rect);
+      if (hooks._ready) hooks._ready();
+      let last = performance.now();
+      const loop = (now) => {
+        const delta = (now - last) / 1000;
+        last = now;
+        if (hooks._process) {
+          ctx.fillStyle = '#0d0d0f';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          hooks._process(delta);
+        }
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    } catch (e) {
+      logEl.style.color = '#ff453a';
+      logEl.textContent = 'GDScript Error: ' + e.message;
+    }
+  <\/script>
+</body>
+</html>`;
+      }
+
+      if (lang === 'csharp') {
+        return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0d0f; color: #e5e5ea; font-family: ui-monospace, monospace; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #log { position: fixed; top: calc(12px + env(safe-area-inset-top, 44px)); left: 14px; right: 14px; font-size: 13px; color: #30d158; pointer-events: none; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="log"></div>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const logEl = document.getElementById('log');
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    resize(); window.addEventListener('resize', resize);
+
+    const Time = { deltaTime: 0.016 };
+    const Debug = { Log: (...a) => { logEl.textContent += a.join(' ') + '\\n'; } };
+    const DrawBox = (x, y, w, h, col = '#0a84ff') => { ctx.fillStyle = col; ctx.fillRect(x - w / 2, y - h / 2, w, h); };
+    const DrawCircle = (x, y, r, col = '#30d158') => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+
+    function transpileUnityCS(cs) {
+      let body = cs
+        .replace(/using\s+[^;]+;/g, '')
+        .replace(/public\s+class\s+\w+\s*(?::\s*\w+)?\s*\{/, '')
+        .replace(/\}\s*$/, '');
+      body = body
+        .replace(/\b(public|private|protected|static|readonly)\s+/g, '')
+        .replace(/\b(float|int|double|bool|string|var)\s+([a-zA-Z0-9_]+)/g, 'let $2')
+        .replace(/\bvoid\s+(Start|Update)\s*\(\s*\)/g, 'function $1()')
+        .replace(/(\d+(?:\.\d+)?)f\b/g, '$1');
+      return body + '\\nreturn { Start: typeof Start === "function" ? Start : null, Update: typeof Update === "function" ? Update : null };';
+    }
+
+    try {
+      const jsBody = transpileUnityCS(${encodedCode});
+      const hooks = (new Function('Time', 'Debug', 'DrawBox', 'DrawCircle', jsBody))(Time, Debug, DrawBox, DrawCircle);
+      if (hooks.Start) hooks.Start();
+      let last = performance.now();
+      const loop = (now) => {
+        Time.deltaTime = (now - last) / 1000;
+        last = now;
+        if (hooks.Update) {
+          ctx.fillStyle = '#0d0d0f';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          hooks.Update();
+        }
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    } catch (e) {
+      logEl.style.color = '#ff453a';
+      logEl.textContent = 'C# Error: ' + e.message;
+    }
+  <\/script>
+</body>
+</html>`;
+      }
+
+      if (lang === 'pico8') {
+        return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    canvas { width: min(100vw, 100vh); height: min(100vw, 100vh); image-rendering: pixelated; background: #1d2b53; }
+  </style>
+</head>
+<body>
+  <canvas id="p8" width="128" height="128"></canvas>
+  <script src="https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js"><\/script>
+  <script>
+    const PAL = ['#000000','#1d2b53','#7e2553','#008751','#ab5236','#5f574f','#c2c3c7','#fff1e8','#ff004d','#ffa300','#ffec27','#00e436','#29adff','#83769c','#ff77a8','#ffccaa'];
+    const canvas = document.getElementById('p8');
+    const ctx = canvas.getContext('2d');
+    let curCol = 7;
+
+    window.p8_cls = (c = 0) => { ctx.fillStyle = PAL[c % 16]; ctx.fillRect(0, 0, 128, 128); };
+    window.p8_color = (c = 7) => { curCol = c % 16; };
+    window.p8_pset = (x, y, c) => { if (c !== undefined) curCol = c % 16; ctx.fillStyle = PAL[curCol]; ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1); };
+    window.p8_rectfill = (x0, y0, x1, y1, c) => { if (c !== undefined) curCol = c % 16; ctx.fillStyle = PAL[curCol]; ctx.fillRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1); };
+    window.p8_circfill = (x, y, r, c) => { if (c !== undefined) curCol = c % 16; ctx.fillStyle = PAL[curCol]; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+    window.p8_print = (txt, x = 0, y = 0, c) => { if (c !== undefined) curCol = c % 16; ctx.fillStyle = PAL[curCol]; ctx.font = '8px monospace'; ctx.fillText(String(txt), x, y + 7); };
+
+    const luaWrapper = \`
+      local js = require "js"
+      local win = js.global
+      function cls(c) win:p8_cls(c or 0) end
+      function color(c) win:p8_color(c or 7) end
+      function pset(x, y, c) win:p8_pset(x, y, c) end
+      function rectfill(x0, y0, x1, y1, c) win:p8_rectfill(x0, y0, x1, y1, c) end
+      function circfill(x, y, r, c) win:p8_circfill(x, y, r, c) end
+      function print(t, x, y, c) win:p8_print(tostring(t), x or 0, y or 0, c) end
+      flr = math.floor; sin = math.sin; cos = math.cos; rnd = function(n) return math.random() * (n or 1) end
+    \` + "\\n" + ${encodedCode} + \`
+      if type(_init) == "function" then _init() end
+      win._p8_tick = function()
+        if type(_update) == "function" then _update() end
+        if type(_draw) == "function" then _draw() end
+      end
+    \`;
+    fengari.load(luaWrapper)();
+    setInterval(() => { if (window._p8_tick) window._p8_tick(); }, 33);
+  <\/script>
+</body>
+</html>`;
+      }
+
+      if (lang === 'renpy') {
+        return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: #101218; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex; flex-direction: column; justify-content: flex-end; min-height: 100vh;
+      padding: calc(20px + env(safe-area-inset-top, 44px)) 16px calc(24px + env(safe-area-inset-bottom, 24px));
+    }
+    #choices { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+    .choice-btn {
+      background: #1c1f29; color: #30d158; border: 1px solid #2e3446; border-radius: 12px;
+      padding: 14px; font-size: 16px; text-align: left; cursor: pointer;
+    }
+    #dialog-box {
+      background: rgba(24, 26, 34, 0.96); border: 1px solid #2c3140; border-radius: 16px;
+      padding: 18px; min-height: 140px; cursor: pointer;
+    }
+    #speaker { color: #0a84ff; font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    #text { font-size: 17px; line-height: 1.5; }
+    #hint { color: #8e8e93; font-size: 12px; margin-top: 12px; text-align: right; }
+  </style>
+</head>
+<body>
+  <div id="choices"></div>
+  <div id="dialog-box">
+    <div id="speaker"></div>
+    <div id="text"></div>
+    <div id="hint">Нажмите для продолжения ▶</div>
+  </div>
+  <script>
+    const raw = ${encodedCode};
+    const labels = {};
+    let curLabel = 'start';
+    labels[curLabel] = [];
+    const lines = raw.split(/\\r?\\n/);
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line || line.startsWith('#')) continue;
+      const lblMatch = line.match(/^label\s+([a-zA-Z0-9_]+)\s*:/);
+      if (lblMatch) {
+        curLabel = lblMatch[1];
+        labels[curLabel] = [];
+        continue;
+      }
+      if (line === 'menu:') {
+        const opts = [];
+        while (i + 1 < lines.length && /^\s+/.test(lines[i + 1])) {
+          i++;
+          const optLine = lines[i].trim();
+          const optMatch = optLine.match(/^"([^"]+)"\s*:/);
+          if (optMatch && i + 1 < lines.length) {
+            i++;
+            const jumpMatch = lines[i].trim().match(/^jump\s+([a-zA-Z0-9_]+)/);
+            opts.push({ text: optMatch[1], target: jumpMatch ? jumpMatch[1] : 'start' });
+          }
+        }
+        labels[curLabel].push({ type: 'menu', opts });
+        continue;
+      }
+      const jmp = line.match(/^jump\s+([a-zA-Z0-9_]+)/);
+      if (jmp) { labels[curLabel].push({ type: 'jump', target: jmp[1] }); continue; }
+      if (line === 'return') { labels[curLabel].push({ type: 'end' }); continue; }
+      const say = line.match(/^(?:"([^"]+)"\s+)?"([^"]+)"$/);
+      if (say) { labels[curLabel].push({ type: 'say', speaker: say[1] || '', text: say[2] }); }
+    }
+
+    let ip = 0;
+    const speakerEl = document.getElementById('speaker');
+    const textEl = document.getElementById('text');
+    const choicesEl = document.getElementById('choices');
+    const boxEl = document.getElementById('dialog-box');
+    const hintEl = document.getElementById('hint');
+
+    function step() {
+      const list = labels[curLabel] || [];
+      if (ip >= list.length) { speakerEl.textContent = ''; textEl.textContent = 'Конец истории.'; hintEl.style.display = 'none'; return; }
+      const cmd = list[ip++];
+      choicesEl.innerHTML = '';
+      if (cmd.type === 'say') {
+        speakerEl.textContent = cmd.speaker;
+        textEl.textContent = cmd.text;
+        hintEl.style.display = 'block';
+      } else if (cmd.type === 'jump') {
+        curLabel = cmd.target; ip = 0; step();
+      } else if (cmd.type === 'menu') {
+        hintEl.style.display = 'none';
+        cmd.opts.forEach(o => {
+          const b = document.createElement('button');
+          b.className = 'choice-btn';
+          b.textContent = o.text;
+          b.onclick = (e) => { e.stopPropagation(); curLabel = o.target; ip = 0; step(); };
+          choicesEl.appendChild(b);
+        });
+      } else {
+        speakerEl.textContent = ''; textEl.textContent = 'Конец истории.'; hintEl.style.display = 'none';
+      }
+    }
+    boxEl.onclick = () => { if (!choicesEl.children.length) step(); };
+    step();
+  <\/script>
+</body>
+</html>`;
+      }
+
+      if (lang === 'twine') {
+        return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <style>
+    body {
+      margin: 0; background: #0d0d0f; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: calc(22px + env(safe-area-inset-top, 44px)) 18px calc(28px + env(safe-area-inset-bottom, 24px));
+      line-height: 1.6; font-size: 17px;
+    }
+    a.tw-link {
+      display: inline-block; margin-top: 8px; padding: 10px 14px; border-radius: 10px;
+      background: #18181c; border: 1px solid #2c2c32; color: #0a84ff; text-decoration: none; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div id="passage"></div>
+  <script>
+    const raw = ${encodedCode};
+    const passages = {};
+    let firstTitle = null;
+    raw.split(/^::\s*/m).forEach(block => {
+      const trimmed = block.trim();
+      if (!trimmed) return;
+      const nl = trimmed.indexOf('\\n');
+      const title = (nl === -1 ? trimmed : trimmed.slice(0, nl)).trim();
+      const body = nl === -1 ? '' : trimmed.slice(nl + 1).trim();
+      if (!firstTitle) firstTitle = title;
+      passages[title] = body;
+    });
+
+    function showPassage(title) {
+      const container = document.getElementById('passage');
+      const text = passages[title] || 'Сцена не найдена: ' + title;
+      const html = text
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/\[\[([^\]|>-]+)(?:->|\|)([^\]]+)\]\]/g, '<br><a href="#" class="tw-link" data-target="$2">$1</a>')
+        .replace(/\[\[([^\]]+)\]\]/g, '<br><a href="#" class="tw-link" data-target="$1">$1</a>')
+        .replace(/\\n/g, '<br>');
+      container.innerHTML = html;
+      container.querySelectorAll('.tw-link').forEach(a => {
+        a.onclick = (e) => { e.preventDefault(); showPassage(a.dataset.target); };
+      });
+    }
+    if (firstTitle) showPassage(firstTitle);
+  <\/script>
+</body>
+</html>`;
+      }
+
       if (lang === 'canvas') {
         return `<!DOCTYPE html>
 <html>
@@ -670,12 +1053,8 @@
     const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d');
     const errEl = document.getElementById('err');
-    function resize() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    }
-    resize();
-    window.addEventListener('resize', resize);
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    resize(); window.addEventListener('resize', resize);
     try {
       (new Function('canvas', 'ctx', ${encodedCode}))(canvas, ctx);
       if (typeof window.update === 'function') {
@@ -761,25 +1140,13 @@
   <style>
     * { box-sizing: border-box; }
     body {
-      margin: 0;
-      background: #0d0d0f;
-      color: #f5f5f7;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0; background: #0d0d0f; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
       padding: calc(20px + env(safe-area-inset-top, 44px)) 18px calc(28px + env(safe-area-inset-bottom, 24px));
     }
     p { line-height: 1.55; margin: 0 0 12px; font-size: 16px; }
     .choice {
-      display: block;
-      width: 100%;
-      text-align: left;
-      padding: 12px 14px;
-      margin-bottom: 8px;
-      border-radius: 12px;
-      border: 1px solid #2c2c32;
-      background: #18181c;
-      color: #30d158;
-      font-size: 15px;
-      cursor: pointer;
+      display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px;
+      border-radius: 12px; border: 1px solid #2c2c32; background: #18181c; color: #30d158; font-size: 15px; cursor: pointer;
     }
   </style>
 </head>
@@ -803,10 +1170,7 @@
         const btn = document.createElement('button');
         btn.className = 'choice';
         btn.textContent = c.text;
-        btn.onclick = () => {
-          story.ChooseChoiceIndex(idx);
-          step();
-        };
+        btn.onclick = () => { story.ChooseChoiceIndex(idx); step(); };
         choicesEl.appendChild(btn);
       });
     }
@@ -832,9 +1196,7 @@
           try {
             const res = (new Function(${encodedCode}))();
             if (res !== undefined) print('muted', '→ ' + String(res));
-          } catch (e) {
-            print('err', e.stack || e.message || String(e));
-          }
+          } catch (e) { print('err', e.stack || e.message || String(e)); }
         <\/script>`);
       }
 
@@ -856,9 +1218,7 @@
               const jsCode = ts.transpileModule(${encodedCode}, { compilerOptions: { module: ts.ModuleKind.None, target: ts.ScriptTarget.ES2020 } }).outputText;
               const res = (new Function(jsCode))();
               if (res !== undefined) print('muted', '→ ' + String(res));
-            } catch (e) {
-              print('err', e.stack || e.message || String(e));
-            }
+            } catch (e) { print('err', e.stack || e.message || String(e)); }
           <\/script>`);
       }
 
@@ -882,9 +1242,7 @@
                 });
                 out.innerHTML = '';
                 await pyodide.runPythonAsync(${encodedCode});
-              } catch (e) {
-                append("\\n" + (e.message || String(e)), "err");
-              }
+              } catch (e) { append("\\n" + (e.message || String(e)), "err"); }
             })();
           <\/script>`);
       }
@@ -902,11 +1260,7 @@
             };
             const origLog = console.log;
             console.log = (...a) => { printLine(a.join('\\t')); origLog.apply(console, a); };
-            try {
-              fengari.load(${encodedCode})();
-            } catch (e) {
-              printLine(e.message || String(e), 'err');
-            }
+            try { fengari.load(${encodedCode})(); } catch (e) { printLine(e.message || String(e), 'err'); }
           <\/script>`);
       }
 
@@ -921,10 +1275,7 @@
                 const db = new SQL.Database();
                 const results = db.exec(${encodedCode});
                 out.innerHTML = '';
-                if (!results.length) {
-                  out.innerHTML = '<span class="muted">Запрос выполнен (нет табличных результатов).</span>';
-                  return;
-                }
+                if (!results.length) { out.innerHTML = '<span class="muted">Запрос выполнен (нет табличных результатов).</span>'; return; }
                 results.forEach(res => {
                   const tbl = document.createElement('table');
                   const thead = document.createElement('tr');
@@ -937,9 +1288,7 @@
                   });
                   out.appendChild(tbl);
                 });
-              } catch (e) {
-                out.innerHTML = '<div class="err">' + (e.message || String(e)) + '</div>';
-              }
+              } catch (e) { out.innerHTML = '<div class="err">' + (e.message || String(e)) + '</div>'; }
             })();
           <\/script>`);
       }
@@ -952,12 +1301,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <style>
     body {
-      margin: 0;
-      background: #ffffff;
-      color: #111827;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-      line-height: 1.6;
-      padding: calc(20px + env(safe-area-inset-top, 44px)) 20px calc(24px + env(safe-area-inset-bottom, 24px));
+      margin: 0; background: #ffffff; color: #111827; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.6; padding: calc(20px + env(safe-area-inset-top, 44px)) 20px calc(24px + env(safe-area-inset-bottom, 24px));
     }
     pre, code { background: #f3f4f6; padding: 2px 6px; border-radius: 6px; font-family: ui-monospace, monospace; }
     pre { padding: 12px; overflow-x: auto; }
@@ -982,7 +1327,7 @@
       const cleanBaseUrl = location.href.split('#')[0].split('?')[0];
       const encoded = encodeURIComponent(encodeHtml(code));
       const targetUrl = `${cleanBaseUrl}?autorun=1&lang=${encodeURIComponent(lang)}&code=${encoded}`;
-      const appName = (appNameInput.value || '').trim() || 'Code Runner';
+      const appName = (appNameInput.value || '').trim() || 'Game & Code Runner';
       const escapedName = escapeXml(appName);
 
       localStorage.setItem('last_html_code', code);
@@ -1069,9 +1414,7 @@
       const cleanId = (gistId || '').trim();
       if (!cleanId) return;
       try {
-        const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(cleanId)}`, {
-          cache: 'no-store'
-        });
+        const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(cleanId)}`, { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
         const files = Object.values(data.files || {});
@@ -1080,9 +1423,7 @@
         if (!code) return;
         codeInput.value = code;
         localStorage.setItem('last_html_code', code);
-        if (autoStart) {
-          runCode(code, langOverride);
-        }
+        if (autoStart) runCode(code, langOverride);
       } catch (e) {}
     }
 
@@ -1107,9 +1448,7 @@
         const decoded = decodeHtml(decodeURIComponent(codeFromUrl));
         codeInput.value = decoded;
         localStorage.setItem('last_html_code', decoded);
-        if (autoRun) {
-          runCode(decoded, langFromUrl || codeLangSelect.value);
-        }
+        if (autoRun) runCode(decoded, langFromUrl || codeLangSelect.value);
       } catch (e) {}
     } else {
       const saved = localStorage.getItem('last_html_code');
@@ -1124,9 +1463,7 @@
           localStorage.setItem('last_html_code', text);
           window.scrollTo(0, 0);
         }
-      } catch (e) {
-        codeInput.focus();
-      }
+      } catch (e) { codeInput.focus(); }
     });
 
     runBtn.addEventListener('click', () => {
@@ -1136,7 +1473,7 @@
     profileBtn.addEventListener('click', () => {
       const raw = codeInput.value.trim() || PLACEHOLDERS[codeLangSelect.value] || 'print("Hello")';
       const converted = convertToSupportedLanguage(raw);
-      const lang = converted.converted ? converted.lang : (codeLangSelect.value || 'python');
+      const lang = converted.converted ? converted.lang : (codeLangSelect.value || 'gdscript');
       const code = converted.converted ? converted.code : raw;
 
       codeLangSelect.value = lang;
@@ -1158,10 +1495,7 @@
           type: 'application/x-apple-aspen-config'
         });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file],
-            title: 'code-runner.mobileconfig'
-          });
+          await navigator.share({ files: [file], title: 'code-runner.mobileconfig' });
           modalStatusHint.textContent =
             'Если вы сохранили файл через «Сохранить в Файлы», откройте «Файлы → Загрузки» и нажмите на code-runner.mobileconfig.';
           return;
@@ -1191,8 +1525,7 @@
       } catch (e) {}
       profileXmlPreview.select();
       document.execCommand('copy');
-      modalStatusHint.textContent =
-        'XML-код выделен и скопирован.';
+      modalStatusHint.textContent = 'XML-код выделен и скопирован.';
     });
 
     if ('serviceWorker' in navigator) {
