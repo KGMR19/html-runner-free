@@ -140,12 +140,38 @@
       runnerFrame.scrollTop = 0;
     }
 
+    async function runFromGist(gistId, autoStart = false) {
+      const cleanId = (gistId || '').trim();
+      if (!cleanId) return;
+      try {
+        const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(cleanId)}`, {
+          cache: 'no-store'
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const files = Object.values(data.files || {});
+        const targetFile = files.find(f => /\.html?$/i.test(f.filename)) || files[0];
+        const html = targetFile && typeof targetFile.content === 'string' ? targetFile.content : '';
+        if (!html) return;
+        codeInput.value = html;
+        localStorage.setItem('last_html_code', html);
+        if (autoStart) {
+          runCode(html);
+        }
+      } catch (e) {}
+    }
+
     const rawHash = location.hash.startsWith('#') ? location.hash.slice(1) : '';
     const params = new URLSearchParams(rawHash);
     const codeFromHash = params.get('code');
+    const gistFromHash = params.get('gist');
     const autoRun = params.get('autorun') === '1';
 
-    if (codeFromHash) {
+    if (gistFromHash) {
+      const saved = localStorage.getItem('last_html_code');
+      if (saved) codeInput.value = saved;
+      runFromGist(gistFromHash, autoRun);
+    } else if (codeFromHash) {
       try {
         const decoded = decodeHtml(codeFromHash);
         codeInput.value = decoded;
@@ -179,61 +205,74 @@
     profileBtn.addEventListener('click', () => {
       const html = codeInput.value.trim() || '<h1>Hello</h1>';
       const baseUrl = location.href.split('#')[0];
-      const targetUrl = `${baseUrl}#autorun=1&code=${encodeHtml(html)}`;
 
-      const uuid1 = crypto.randomUUID().toUpperCase();
-      const uuid2 = crypto.randomUUID().toUpperCase();
+      const encoded = encodeHtml(html);
+      const targetUrl = encoded.length <= 8000
+        ? `${baseUrl}#autorun=1&code=${encoded}`
+        : `${baseUrl}#autorun=1`;
 
-      const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>PayloadContent</key>
-  <array>
-    <dict>
-      <key>FullScreen</key>
-      <true/>
-      <key>IsRemovable</key>
-      <true/>
-      <key>Label</key>
-      <string>HTML Runner</string>
-      <key>PayloadDescription</key>
-      <string>HTML Runner WebClip</string>
-      <key>PayloadDisplayName</key>
-      <string>HTML Runner</string>
-      <key>PayloadIdentifier</key>
-      <string>com.kgmr19.webclip.${uuid2}</string>
-      <key>PayloadType</key>
-      <string>com.apple.webClip.managed</string>
-      <key>PayloadUUID</key>
-      <string>${uuid2}</string>
-      <key>PayloadVersion</key>
-      <integer>1</integer>
-      <key>PrecomposedIcon</key>
-      <true/>
-      <key>URL</key>
-      <string>${escapeXml(targetUrl)}</string>
-    </dict>
-  </array>
-  <key>PayloadDisplayName</key>
-  <string>HTML Runner</string>
-  <key>PayloadIdentifier</key>
-  <string>com.kgmr19.profile.${uuid1}</string>
-  <key>PayloadRemovalDisallowed</key>
-  <false/>
-  <key>PayloadType</key>
-  <string>Configuration</string>
-  <key>PayloadUUID</key>
-  <string>${uuid1}</string>
-  <key>PayloadVersion</key>
-  <integer>1</integer>
-</dict>
-</plist>`;
+      if (encoded.length > 8000) {
+        localStorage.setItem('last_html_code', html);
+      }
 
-      const blob = new Blob([xml], { type: 'application/x-apple-aspen-config' });
-      const blobUrl = URL.createObjectURL(blob);
-      window.open(blobUrl, '_blank');
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+      const profileUuid = crypto.randomUUID().toUpperCase();
+      const clipUuid = crypto.randomUUID().toUpperCase();
+
+      const xml =
+        `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n` +
+        `<plist version="1.0">\n` +
+        `<dict>\n` +
+        `  <key>PayloadContent</key>\n` +
+        `  <array>\n` +
+        `    <dict>\n` +
+        `      <key>FullScreen</key>\n` +
+        `      <true/>\n` +
+        `      <key>IsRemovable</key>\n` +
+        `      <true/>\n` +
+        `      <key>Label</key>\n` +
+        `      <string>HTML Runner</string>\n` +
+        `      <key>PayloadDescription</key>\n` +
+        `      <string>HTML Runner WebClip</string>\n` +
+        `      <key>PayloadDisplayName</key>\n` +
+        `      <string>HTML Runner</string>\n` +
+        `      <key>PayloadIdentifier</key>\n` +
+        `      <string>com.kgmr19.webclip.${clipUuid}</string>\n` +
+        `      <key>PayloadType</key>\n` +
+        `      <string>com.apple.webClip.managed</string>\n` +
+        `      <key>PayloadUUID</key>\n` +
+        `      <string>${clipUuid}</string>\n` +
+        `      <key>PayloadVersion</key>\n` +
+        `      <integer>1</integer>\n` +
+        `      <key>PrecomposedIcon</key>\n` +
+        `      <true/>\n` +
+        `      <key>URL</key>\n` +
+        `      <string>${escapeXml(targetUrl)}</string>\n` +
+        `    </dict>\n` +
+        `  </array>\n` +
+        `  <key>PayloadDisplayName</key>\n` +
+        `  <string>HTML Runner</string>\n` +
+        `  <key>PayloadIdentifier</key>\n` +
+        `  <string>com.kgmr19.profile.${profileUuid}</string>\n` +
+        `  <key>PayloadRemovalDisallowed</key>\n` +
+        `  <false/>\n` +
+        `  <key>PayloadType</key>\n` +
+        `  <string>Configuration</string>\n` +
+        `  <key>PayloadUUID</key>\n` +
+        `  <string>${profileUuid}</string>\n` +
+        `  <key>PayloadVersion</key>\n` +
+        `  <integer>1</integer>\n` +
+        `</dict>\n` +
+        `</plist>`;
+
+      const dataUrl = 'data:application/x-apple-aspen-config;charset=utf-8,' + encodeURIComponent(xml);
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = 'html-runner.mobileconfig';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     });
 
     if ('serviceWorker' in navigator) {
