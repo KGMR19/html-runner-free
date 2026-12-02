@@ -85,6 +85,54 @@
       background: #ffffff;
       overflow: auto;
     }
+    #safari-loading-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(13, 13, 15, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      gap: 18px;
+      padding: calc(24px + env(safe-area-inset-top, 44px)) 24px calc(24px + env(safe-area-inset-bottom, 24px));
+    }
+    .spinner {
+      width: 44px;
+      height: 44px;
+      border: 4px solid rgba(255, 255, 255, 0.18);
+      border-top-color: #30d158;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .loading-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+    .loading-hint {
+      max-width: 340px;
+      font-size: 14px;
+      line-height: 1.45;
+      color: #a1a1aa;
+    }
+    .arrow-down {
+      margin-top: 6px;
+      font-size: 26px;
+      line-height: 1;
+      color: #30d158;
+      animation: bounce 1.2s ease-in-out infinite;
+    }
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(6px); }
+    }
   </style>
 </head>
 <body>
@@ -97,6 +145,13 @@
     </div>
   </div>
 
+  <div id="safari-loading-overlay" aria-live="polite">
+    <div class="spinner"></div>
+    <div class="loading-title">Подготовка профиля...</div>
+    <div class="loading-hint">Нажмите на иконку Safari внизу экрана, чтобы открыть страницу в браузере и скачать профиль.</div>
+    <div class="arrow-down">↓</div>
+  </div>
+
   <iframe id="runner-frame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"></iframe>
 
   <script>
@@ -106,6 +161,7 @@
     const runBtn = document.getElementById('run-btn');
     const editorScreen = document.getElementById('editor-screen');
     const runnerFrame = document.getElementById('runner-frame');
+    const loadingOverlay = document.getElementById('safari-loading-overlay');
 
     function escapeXml(str) {
       return String(str)
@@ -217,75 +273,10 @@
 
     profileBtn.addEventListener('click', () => {
       const html = codeInput.value.trim() || '<h1>Hello</h1>';
-      const baseUrl = location.href.split('#')[0];
+      localStorage.setItem('last_html_code', html);
 
-      const encoded = encodeHtml(html);
-      const targetUrl = encoded.length <= 8000
-        ? `${baseUrl}#autorun=1&code=${encoded}`
-        : `${baseUrl}#autorun=1`;
-
-      if (encoded.length > 8000) {
-        localStorage.setItem('last_html_code', html);
-      }
-
-      const profileUuid = makeUuid();
-      const clipUuid = makeUuid();
-
-      const xml =
-        `<?xml version="1.0" encoding="UTF-8"?>\n` +
-        `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n` +
-        `<plist version="1.0">\n` +
-        `<dict>\n` +
-        `  <key>PayloadContent</key>\n` +
-        `  <array>\n` +
-        `    <dict>\n` +
-        `      <key>FullScreen</key>\n` +
-        `      <true/>\n` +
-        `      <key>IsRemovable</key>\n` +
-        `      <true/>\n` +
-        `      <key>Label</key>\n` +
-        `      <string>HTML Runner</string>\n` +
-        `      <key>PayloadDescription</key>\n` +
-        `      <string>HTML Runner WebClip</string>\n` +
-        `      <key>PayloadDisplayName</key>\n` +
-        `      <string>HTML Runner</string>\n` +
-        `      <key>PayloadIdentifier</key>\n` +
-        `      <string>com.kgmr19.webclip.${clipUuid}</string>\n` +
-        `      <key>PayloadType</key>\n` +
-        `      <string>com.apple.webClip.managed</string>\n` +
-        `      <key>PayloadUUID</key>\n` +
-        `      <string>${clipUuid}</string>\n` +
-        `      <key>PayloadVersion</key>\n` +
-        `      <integer>1</integer>\n` +
-        `      <key>PrecomposedIcon</key>\n` +
-        `      <true/>\n` +
-        `      <key>URL</key>\n` +
-        `      <string>${escapeXml(targetUrl)}</string>\n` +
-        `    </dict>\n` +
-        `  </array>\n` +
-        `  <key>PayloadDisplayName</key>\n` +
-        `  <string>HTML Runner</string>\n` +
-        `  <key>PayloadIdentifier</key>\n` +
-        `  <string>com.kgmr19.profile.${profileUuid}</string>\n` +
-        `  <key>PayloadRemovalDisallowed</key>\n` +
-        `  <false/>\n` +
-        `  <key>PayloadType</key>\n` +
-        `  <string>Configuration</string>\n` +
-        `  <key>PayloadUUID</key>\n` +
-        `  <string>${profileUuid}</string>\n` +
-        `  <key>PayloadVersion</key>\n` +
-        `  <integer>1</integer>\n` +
-        `</dict>\n` +
-        `</plist>`;
-
-      const dataUrl = 'data:application/x-apple-aspen-config;charset=utf-8,' + encodeURIComponent(xml);
-      const a = document.createElement('a');
-      a.href = dataUrl;
-      a.download = 'html-runner.mobileconfig';
-      a.rel = 'noopener';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      // Показываем экран вечной загрузки и подсказку открыть в Safari снизу
+      loadingOverlay.style.display = 'flex';
     });
 
     if ('serviceWorker' in navigator) {
