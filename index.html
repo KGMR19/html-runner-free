@@ -31,10 +31,55 @@
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       width: 100%;
       height: 100%;
       padding: calc(16px + env(safe-area-inset-top, 44px)) 16px calc(16px + env(safe-area-inset-bottom, 24px));
+    }
+    .meta-row {
+      display: flex;
+      flex-shrink: 0;
+      gap: 10px;
+      width: 100%;
+      max-width: 640px;
+    }
+    #app-name {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      background: #18181c;
+      color: #f5f5f7;
+      border: 1px solid #2c2c32;
+      border-radius: 12px;
+      padding: 0 12px;
+      font-size: 14px;
+      outline: none;
+    }
+    .icon-picker-label {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 44px;
+      padding: 0 14px;
+      background: #18181c;
+      color: #e5e5ea;
+      border: 1px solid #2c2c32;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    #app-icon {
+      display: none;
+    }
+    #icon-preview {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: #2c2c32;
+      display: none;
     }
     textarea {
       width: 100%;
@@ -155,6 +200,14 @@
 </head>
 <body>
   <div id="editor-screen">
+    <div class="meta-row">
+      <input id="app-name" type="text" placeholder="Название ярлыка (по умолчанию HTML Runner)">
+      <label class="icon-picker-label" for="app-icon">
+        <img id="icon-preview" alt="Иконка">
+        <span id="icon-label-text">Иконка</span>
+      </label>
+      <input id="app-icon" type="file" accept="image/*">
+    </div>
     <textarea id="code-input" placeholder="Вставьте HTML-код сюда..."></textarea>
     <div class="actions">
       <button id="paste-btn" type="button">Вставить код</button>
@@ -181,6 +234,10 @@
   <iframe id="runner-frame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"></iframe>
 
   <script>
+    const appNameInput = document.getElementById('app-name');
+    const appIconInput = document.getElementById('app-icon');
+    const iconPreview = document.getElementById('icon-preview');
+    const iconLabelText = document.getElementById('icon-label-text');
     const codeInput = document.getElementById('code-input');
     const pasteBtn = document.getElementById('paste-btn');
     const profileBtn = document.getElementById('profile-btn');
@@ -195,6 +252,49 @@
     const copyXmlBtn = document.getElementById('copy-xml-btn');
 
     let currentProfileXml = '';
+    let iconBase64 = '';
+
+    const savedAppName = localStorage.getItem('last_app_name');
+    if (savedAppName) {
+      appNameInput.value = savedAppName;
+    }
+
+    const savedIconBase64 = localStorage.getItem('last_icon_base64');
+    if (savedIconBase64) {
+      iconBase64 = savedIconBase64;
+      iconPreview.src = 'data:image/png;base64,' + savedIconBase64;
+      iconPreview.style.display = 'block';
+      iconLabelText.textContent = 'Сменить';
+    }
+
+    appNameInput.addEventListener('input', () => {
+      localStorage.setItem('last_app_name', appNameInput.value);
+    });
+
+    appIconInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 180;
+          canvas.height = 180;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, 180, 180);
+          ctx.drawImage(img, 0, 0, 180, 180);
+          const dataUrl = canvas.toDataURL('image/png');
+          iconBase64 = dataUrl.split(',')[1] || '';
+          localStorage.setItem('last_icon_base64', iconBase64);
+          iconPreview.src = dataUrl;
+          iconPreview.style.display = 'block';
+          iconLabelText.textContent = 'Сменить';
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
 
     function escapeXml(str) {
       return String(str)
@@ -228,11 +328,17 @@
       const cleanBaseUrl = location.href.split('#')[0].split('?')[0];
       const encoded = encodeURIComponent(encodeHtml(html));
       const targetUrl = `${cleanBaseUrl}?autorun=1&code=${encoded}`;
+      const appName = (appNameInput.value || '').trim() || 'HTML Runner';
+      const escapedName = escapeXml(appName);
 
       localStorage.setItem('last_html_code', html);
+      localStorage.setItem('last_app_name', appNameInput.value);
 
       const profileUuid = makeUuid();
       const clipUuid = makeUuid();
+      const iconXml = iconBase64
+        ? `      <key>Icon</key>\n      <data>${iconBase64}</data>\n`
+        : '';
 
       return (
         `<?xml version="1.0" encoding="UTF-8"?>\n` +
@@ -244,14 +350,15 @@
         `    <dict>\n` +
         `      <key>FullScreen</key>\n` +
         `      <true/>\n` +
+        iconXml +
         `      <key>IsRemovable</key>\n` +
         `      <true/>\n` +
         `      <key>Label</key>\n` +
-        `      <string>HTML Runner</string>\n` +
+        `      <string>${escapedName}</string>\n` +
         `      <key>PayloadDescription</key>\n` +
-        `      <string>HTML Runner WebClip</string>\n` +
+        `      <string>${escapedName} WebClip</string>\n` +
         `      <key>PayloadDisplayName</key>\n` +
-        `      <string>HTML Runner</string>\n` +
+        `      <string>${escapedName}</string>\n` +
         `      <key>PayloadIdentifier</key>\n` +
         `      <string>com.kgmr19.webclip.${clipUuid}</string>\n` +
         `      <key>PayloadType</key>\n` +
@@ -267,7 +374,7 @@
         `    </dict>\n` +
         `  </array>\n` +
         `  <key>PayloadDisplayName</key>\n` +
-        `  <string>HTML Runner</string>\n` +
+        `  <string>${escapedName}</string>\n` +
         `  <key>PayloadIdentifier</key>\n` +
         `  <string>com.kgmr19.profile.${profileUuid}</string>\n` +
         `  <key>PayloadRemovalDisallowed</key>\n` +
