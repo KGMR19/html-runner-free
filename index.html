@@ -141,7 +141,7 @@
       width: 100%;
       height: 100%;
       border: none;
-      background: #ffffff;
+      background: #0d0d0f;
       overflow: auto;
     }
     #file-modal {
@@ -232,14 +232,14 @@
       <label class="picker-label" for="ipa-file">
         <span>IPA / Файл</span>
       </label>
-      <input id="ipa-file" type="file" accept=".ipa,.zip,.py,.js,.ts,.lua,.sql,.md,.html,.htm,.txt,application/octet-stream">
+      <input id="ipa-file" type="file" accept=".ipa,.zip,.py,.js,.ts,.lua,.sql,.md,.html,.htm,.ink,.txt,application/octet-stream">
       <label class="picker-label" for="app-icon">
         <img id="icon-preview" alt="Icon">
         <span id="icon-label-text">Иконка</span>
       </label>
       <input id="app-icon" type="file" accept="image/*">
     </div>
-    <textarea id="code-input" placeholder="Вставьте код или загрузите .ipa / файл..."></textarea>
+    <textarea id="code-input" placeholder="Вставьте код или загрузите .ipa / файл (до 2 ГБ)..."></textarea>
     <div class="actions">
       <button id="paste-btn" type="button">Вставить код</button>
       <button id="profile-btn" type="button">Профиль</button>
@@ -285,6 +285,8 @@
     const copyXmlBtn = document.getElementById('copy-xml-btn');
 
     const SUPPORTED_LANGS = ['python', 'canvas', 'phaser', 'three', 'ink', 'html', 'js', 'ts', 'lua', 'sql', 'md'];
+    const TAIL_BYTES = 262144; // Читаем только последние 256 КБ для оглавления ZIP/IPA
+    const HEAD_BYTES = 65536;  // И первые 64 КБ для определения текстового кода
 
     const PLACEHOLDERS = {
       python: 'print("Привет из Python!")\nfor i in range(1, 4):\n    print(f"Квадрат {i} = {i*i}")',
@@ -323,12 +325,70 @@
 
     function updatePlaceholder() {
       const lang = codeLangSelect.value;
-      codeInput.placeholder = `Вставьте код (${lang.toUpperCase()}) сюда...\n\nПример:\n${PLACEHOLDERS[lang] || ''}`;
+      codeInput.placeholder = `Вставьте код (${lang.toUpperCase()}) сюда или загрузите файл (до 2 ГБ)...\n\nПример:\n${PLACEHOLDERS[lang] || ''}`;
     }
     updatePlaceholder();
 
+    // Читаем список файлов из Central Directory в конце 1-2 ГБ ZIP/IPA архива
+    async function readZipEntriesFromTail(file) {
+      const start = Math.max(0, file.size - TAIL_BYTES);
+      const buf = await file.slice(start, file.size).arrayBuffer();
+      const view = new DataView(buf);
+      const bytes = new Uint8Array(buf);
+      const decoder = new TextDecoder('utf-8', { fatal: false });
+      const entries = [];
+
+      for (let i = 0; i <= bytes.length - 46; i++) {
+        // Сигнатура Central Directory File Header: 0x02014b50 (PK\x01\x02)
+        if (
+          bytes[i] === 0x50 &&
+          bytes[i + 1] === 0x4b &&
+          bytes[i + 2] === 0x01 &&
+          bytes[i + 3] === 0x02
+        ) {
+          const method = view.getUint16(i + 10, true);
+          const compSize = view.getUint32(i + 20, true);
+          const uncompSize = view.getUint32(i + 24, true);
+          const nameLen = view.getUint16(i + 28, true);
+          const extraLen = view.getUint16(i + 30, true);
+          const commentLen = view.getUint16(i + 32, true);
+          const localHeaderOffset = view.getUint32(i + 42, true);
+
+          if (i + 46 + nameLen <= bytes.length) {
+            const name = decoder.decode(bytes.subarray(i + 46, i + 46 + nameLen));
+            entries.push({ name, method, compSize, uncompSize, localHeaderOffset });
+            i += 45 + nameLen + extraLen + commentLen;
+          }
+        }
+      }
+      return entries;
+    }
+
+    // Точечное извлечение одного небольшого файла из 2 ГБ архива по его смещению
+    async function extractSingleEntryFromZip(file, entry) {
+      if (!entry || entry.compSize > 524288 || entry.localHeaderOffset >= file.size) return null;
+      const headerSlice = await file.slice(entry.localHeaderOffset, entry.localHeaderOffset + 30).arrayBuffer();
+      const hView = new DataView(headerSlice);
+      if (hView.getUint32(0, true) !== 0x04034b50) return null;
+
+      const nameLen = hView.getUint16(26, true);
+      const extraLen = hView.getUint16(28, true);
+      const dataStart = entry.localHeaderOffset + 30 + nameLen + extraLen;
+      const compressedChunk = file.slice(dataStart, dataStart + entry.compSize);
+
+      if (entry.method === 0) {
+        return await compressedChunk.text();
+      }
+      if (entry.method === 8 && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('deflate-raw');
+        const decompressedStream = compressedChunk.stream().pipeThrough(ds);
+        return await new Response(decompressedStream).text();
+      }
+      return null;
+    }
+
     function detectLanguage(text, fileName = '') {
-      const lowerName = fileName.toLowerCase();
+      const lowerName = (fileName || '').toLowerCase();
       if (lowerName.endsWith('.py')) return 'python';
       if (lowerName.endsWith('.ts') || lowerName.endsWith('.tsx')) return 'ts';
       if (lowerName.endsWith('.lua')) return 'lua';
@@ -337,24 +397,25 @@
       if (lowerName.endsWith('.ink')) return 'ink';
       if (lowerName.endsWith('.html') || lowerName.endsWith('.htm')) return 'html';
       if (lowerName.endsWith('.js') || lowerName.endsWith('.mjs')) {
-        if (/Phaser\./i.test(text) || /this\.add\.text/i.test(text)) return 'phaser';
-        if (/THREE\./i.test(text) || /PerspectiveCamera/i.test(text)) return 'three';
-        if (/getContext\(['"]2d['"]\)/i.test(text) || /function\s+update\s*\(\s*ctx/i.test(text)) return 'canvas';
+        if (/Phaser\.|this\.add\.text/i.test(text)) return 'phaser';
+        if (/THREE\.|PerspectiveCamera/i.test(text)) return 'three';
+        if (/getContext\(['"]2d['"]\)|function\s+update\s*\(\s*ctx/i.test(text)) return 'canvas';
         return 'js';
       }
 
-      const trimmed = text.trim();
-      if (/^\s*(def |import |from .+ import |print\()/m.test(trimmed)) return 'python';
-      if (/interface\s+\w+|:\s*(string|number|boolean|void)\b/.test(trimmed)) return 'ts';
-      if (/\bfunction\s+\w+\s*\(.*\)\s*[\r\n]+.*\bend\b/s.test(trimmed)) return 'lua';
-      if (/^\s*(SELECT|INSERT|CREATE\s+TABLE|UPDATE|DELETE)\b/im.test(trimmed)) return 'sql';
-      if (/^\s*===\s*\w+\s*===|^\s*\*\s+.+\s*->\s*\w+/m.test(trimmed)) return 'ink';
-      if (/Phaser\./i.test(trimmed)) return 'phaser';
-      if (/THREE\./i.test(trimmed)) return 'three';
-      if (/getContext\(['"]2d['"]\)/i.test(trimmed)) return 'canvas';
-      if (/<!DOCTYPE\s+html|<html|<body|<div|<h1/i.test(trimmed)) return 'html';
-      if (/^\s*#\s+/m.test(trimmed) && !/console\.log|function\s*\(/i.test(trimmed)) return 'md';
-      if (/console\.log|const\s+|let\s+|function\s*\(/i.test(trimmed)) return 'js';
+      const head = text.slice(0, 4000).trim();
+      if (!head) return null;
+      if (/^\s*(def |import |from .+ import |print\()/m.test(head)) return 'python';
+      if (/interface\s+\w+|:\s*(string|number|boolean|void)\b/.test(head)) return 'ts';
+      if (/\bfunction\s+\w+\s*\(.*\)\s*[\r\n]+[\s\S]*\bend\b/.test(head)) return 'lua';
+      if (/^\s*(SELECT|INSERT|CREATE\s+TABLE|UPDATE|DELETE)\b/im.test(head)) return 'sql';
+      if (/^\s*===\s*\w+\s*===|^\s*\*\s+.+\s*->\s*\w+/m.test(head)) return 'ink';
+      if (/Phaser\./i.test(head)) return 'phaser';
+      if (/THREE\./i.test(head)) return 'three';
+      if (/getContext\(['"]2d['"]\)/i.test(head)) return 'canvas';
+      if (/<!DOCTYPE\s+html|<html|<body|<div|<h1/i.test(head)) return 'html';
+      if (/^\s*#\s+/m.test(head) && !/console\.log|function\s*\(/i.test(head)) return 'md';
+      if (/console\.log|const\s+|let\s+|function\s*\(/i.test(head)) return 'js';
 
       return null;
     }
@@ -365,63 +426,121 @@
         return { lang: detected, code: text, converted: false };
       }
 
-      // Неподдерживаемый код или бинарный/IPA-контейнер переписываем в поддерживаемый Python
       const safeLines = text
         .split(/\r?\n/)
-        .slice(0, 60)
-        .map(line => line.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').slice(0, 140));
+        .slice(0, 30)
+        .map(line => line.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').slice(0, 120));
 
       const pyCode = [
-        `# Автоматически переписано в поддерживаемый язык (Python)`,
-        `# Источник: ${fileName || 'ввод пользователя'}`,
-        `source_lines = ${JSON.stringify(safeLines)}`,
-        `print("Загружен файл/код:", ${JSON.stringify(fileName || 'без имени')})`,
-        `print("Строк:", len(source_lines))`,
-        `for idx, line in enumerate(source_lines[:15], 1):`,
-        `    print(f"{idx}: {line}")`
+        '# Переписано в поддерживаемый язык (Python)',
+        `file_name = ${JSON.stringify(fileName || 'ввод пользователя')}`,
+        `lines = ${JSON.stringify(safeLines)}`,
+        'print("Файл:", file_name)',
+        'print("Строк в фрагменте:", len(lines))',
+        'for i, line in enumerate(lines[:15], 1):',
+        '    print(f"{i}: {line}")'
       ].join('\n');
 
       return { lang: 'python', code: pyCode, converted: true };
     }
 
-    async function extractReadableTextFromFile(file) {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4B;
-
-      if (isZip) {
-        const decoder = new TextDecoder('utf-8', { fatal: false });
-        const rawStr = decoder.decode(bytes);
-        const matches = [...rawStr.matchAll(/[A-Za-z0-9_./-]+\.(?:plist|json|xml|js|py|lua|html|txt)/gi)]
-          .map(m => m[0]);
-        const uniqueEntries = [...new Set(matches)].slice(0, 40);
-        return [
-          `Архив/пакет: ${file.name} (${file.size} байт)`,
-          `Обнаруженные пути внутри пакета:`,
-          ...uniqueEntries.map(p => ` - ${p}`)
-        ].join('\n');
-      }
-
-      return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-    }
-
     ipaFileInput.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      try {
-        const extracted = await extractReadableTextFromFile(file);
-        const result = convertToSupportedLanguage(extracted, file.name);
-        codeLangSelect.value = result.lang;
-        localStorage.setItem('last_code_lang', result.lang);
-        updatePlaceholder();
-        codeInput.value = result.code;
-        localStorage.setItem('last_html_code', result.code);
-      } catch (err) {
-        const fallback = convertToSupportedLanguage(`Файл: ${file.name}`, file.name);
-        codeLangSelect.value = fallback.lang;
-        codeInput.value = fallback.code;
-      }
       ipaFileInput.value = '';
+      if (!file) return;
+
+      const sizeGb = (file.size / 1073741824).toFixed(2);
+      const sizeMb = (file.size / 1048576).toFixed(2);
+
+      try {
+        const sigBuf = await file.slice(0, 4).arrayBuffer();
+        const sig = new Uint8Array(sigBuf);
+        const isZip = sig.length >= 4 && sig[0] === 0x50 && sig[1] === 0x4b;
+
+        if (isZip || /\.(ipa|zip)$/i.test(file.name)) {
+          const entries = await readZipEntriesFromTail(file);
+
+          const scriptEntry = entries.find(item =>
+            /\.(py|js|ts|lua|html|htm|ink|sql|md)$/i.test(item.name) &&
+            item.compSize > 0 &&
+            item.compSize <= 262144
+          );
+
+          if (scriptEntry) {
+            const extractedCode = await extractSingleEntryFromZip(file, scriptEntry);
+            if (extractedCode) {
+              const detected = detectLanguage(extractedCode, scriptEntry.name) || 'python';
+              codeLangSelect.value = detected;
+              localStorage.setItem('last_code_lang', detected);
+              updatePlaceholder();
+              codeInput.value = extractedCode;
+              localStorage.setItem('last_html_code', extractedCode);
+              return;
+            }
+          }
+
+          const appFolder = entries.find(item => /^Payload\/[^/]+\.app\//i.test(item.name));
+          const appBundleName = appFolder ? appFolder.name.split('/')[1] : 'не найдено';
+          const samplePaths = entries.slice(0, 25).map(item => item.name);
+
+          const pySummary = [
+            '# Анализ крупного IPA/ZIP архива (чтение только оглавления без загрузки в ОЗУ)',
+            `file_name = ${JSON.stringify(file.name)}`,
+            `size_mb = ${sizeMb}`,
+            `size_gb = ${sizeGb}`,
+            `app_bundle = ${JSON.stringify(appBundleName)}`,
+            `total_entries = ${entries.length}`,
+            `sample_files = ${JSON.stringify(samplePaths, null, 2)}`,
+            '',
+            'print(f"Файл: {file_name} ({size_mb} МБ / {size_gb} ГБ)")',
+            'print("Приложение внутри IPA:", app_bundle)',
+            'print("Всего файлов в архиве:", total_entries)',
+            'print("\\nПервые файлы из оглавления:")',
+            'for path in sample_files:',
+            '    print(" -", path)'
+          ].join('\n');
+
+          codeLangSelect.value = 'python';
+          localStorage.setItem('last_code_lang', 'python');
+          updatePlaceholder();
+          codeInput.value = pySummary;
+          localStorage.setItem('last_html_code', pySummary);
+          return;
+        }
+
+        const headText = await file.slice(0, HEAD_BYTES).text();
+        const detected = detectLanguage(headText, file.name);
+
+        if (detected && SUPPORTED_LANGS.includes(detected)) {
+          codeLangSelect.value = detected;
+          localStorage.setItem('last_code_lang', detected);
+          updatePlaceholder();
+          codeInput.value = headText;
+          localStorage.setItem('last_html_code', headText);
+        } else {
+          const previewLines = headText.split(/\r?\n/).slice(0, 20);
+          const pyFallback = [
+            '# Переписано в поддерживаемый язык (Python) из первых 64 КБ файла',
+            `file_name = ${JSON.stringify(file.name)}`,
+            `size_mb = ${sizeMb}`,
+            `size_gb = ${sizeGb}`,
+            `preview_lines = ${JSON.stringify(previewLines)}`,
+            'print(f"Файл: {file_name} ({size_mb} МБ / {size_gb} ГБ)")',
+            'for i, line in enumerate(preview_lines, 1):',
+            '    print(f"{i}: {line[:120]}")'
+          ].join('\n');
+
+          codeLangSelect.value = 'python';
+          localStorage.setItem('last_code_lang', 'python');
+          updatePlaceholder();
+          codeInput.value = pyFallback;
+          localStorage.setItem('last_html_code', pyFallback);
+        }
+      } catch (err) {
+        const errPy = `print("Ошибка чтения файла:", ${JSON.stringify(err.message || String(err))})`;
+        codeLangSelect.value = 'python';
+        codeInput.value = errPy;
+      }
     });
 
     codeLangSelect.addEventListener('change', () => {
