@@ -230,7 +230,10 @@
 </dict>
 </plist>`;
 
-      window.location.href = 'data:application/x-apple-aspen-config;charset=utf-8,' + encodeURIComponent(xml);
+      const blob = new Blob([xml], { type: 'application/x-apple-aspen-config' });
+      const blobUrl = URL.createObjectURL(blob);
+      window.open(blobUrl, '_blank');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
     });
 
     if ('serviceWorker' in navigator) {
