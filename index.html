@@ -170,7 +170,7 @@
     </div>
     <textarea id="profile-xml-preview" readonly></textarea>
     <div id="modal-status-hint" class="modal-hint">
-      Нажмите «Сохранить в Загрузки». Если файл сохранится с другим расширением — в «Файлах» переименуйте его в html-runner.mobileconfig и откройте для установки профиля.
+      Нажмите «Сохранить в Загрузки». В приложении «Файлы» проверьте имя html-runner.mobileconfig и откройте его для установки профиля.
     </div>
     <div class="modal-actions">
       <button id="save-file-btn" type="button">Сохранить в Загрузки</button>
@@ -227,13 +227,9 @@
     function buildProfileXml(html) {
       const baseUrl = location.href.split('#')[0];
       const encoded = encodeHtml(html);
-      const targetUrl = encoded.length <= 8000
-        ? `${baseUrl}#autorun=1&code=${encoded}`
-        : `${baseUrl}#autorun=1`;
+      const targetUrl = `${baseUrl}#autorun=1&code=${encoded}`;
 
-      if (encoded.length > 8000) {
-        localStorage.setItem('last_html_code', html);
-      }
+      localStorage.setItem('last_html_code', html);
 
       const profileUuid = makeUuid();
       const clipUuid = makeUuid();
