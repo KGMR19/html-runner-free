@@ -228,6 +228,7 @@
           <option value="three">Three.js 3D</option>
         </optgroup>
         <optgroup label="Языки программирования">
+          <option value="cpp">C++</option>
           <option value="python">Python</option>
           <option value="lua">Lua</option>
           <option value="js">JavaScript</option>
@@ -241,14 +242,14 @@
       <label class="picker-label" for="ipa-file">
         <span>IPA / Файл</span>
       </label>
-      <input id="ipa-file" type="file" accept=".ipa,.zip,.gd,.cs,.p8,.rpy,.tw,.twee,.py,.js,.ts,.lua,.sql,.md,.html,.htm,.ink,.txt,application/octet-stream">
+      <input id="ipa-file" type="file" accept=".ipa,.zip,.gd,.cs,.p8,.rpy,.tw,.twee,.cpp,.cc,.cxx,.hpp,.h,.py,.js,.ts,.lua,.sql,.md,.html,.htm,.ink,.txt,application/octet-stream">
       <label class="picker-label" for="app-icon">
         <img id="icon-preview" alt="Icon">
         <span id="icon-label-text">Иконка</span>
       </label>
       <input id="app-icon" type="file" accept="image/*">
     </div>
-    <textarea id="code-input" placeholder="Вставьте игровой код или загрузите файл (до 2 ГБ)..."></textarea>
+    <textarea id="code-input" placeholder="Вставьте код или загрузите файл (до 2 ГБ)..."></textarea>
     <div class="actions">
       <button id="paste-btn" type="button">Вставить код</button>
       <button id="profile-btn" type="button">Профиль</button>
@@ -295,12 +296,13 @@
 
     const SUPPORTED_LANGS = [
       'gdscript', 'csharp', 'pico8', 'renpy', 'twine', 'ink',
-      'canvas', 'phaser', 'three', 'python', 'lua', 'js', 'ts', 'html', 'sql', 'md'
+      'canvas', 'phaser', 'three', 'cpp', 'python', 'lua', 'js', 'ts', 'html', 'sql', 'md'
     ];
     const TAIL_BYTES = 262144;
     const HEAD_BYTES = 65536;
 
     const PLACEHOLDERS = {
+      cpp: '#include <iostream>\n\nint main() {\n    int score = 100;\n    std::cout << "Привет из C++! Очки: " << score << "\\n";\n    for (int i = 1; i <= 3; i++) {\n        std::cout << "Шаг " << i << "\\n";\n    }\n    return 0;\n}',
       gdscript: 'extends Node2D\n\nvar x = 80.0\nvar speed = 140.0\n\nfunc _ready():\n\tprint("Godot GDScript запущен!")\n\nfunc _process(delta):\n\tx += speed * delta\n\tif x > 280 or x < 40:\n\t\tspeed = -speed\n\tdraw_circle(x, 180, 22, "#30d158")',
       csharp: 'using UnityEngine;\n\npublic class Player : MonoBehaviour {\n    float x = 80f;\n    float speed = 150f;\n\n    void Start() {\n        Debug.Log("Unity C# скрипт запущен!");\n    }\n\n    void Update() {\n        x += speed * Time.deltaTime;\n        if (x > 280f || x < 40f) speed = -speed;\n        DrawBox(x, 180f, 44f, 44f, "#0a84ff");\n    }\n}',
       pico8: 'x = 64\ny = 64\ndx = 2\ndy = 1.5\n\nfunction _update()\n  x = x + dx\n  y = y + dy\n  if x < 8 or x > 120 then dx = -dx end\n  if y < 8 or y > 120 then dy = -dy end\nend\n\nfunction _draw()\n  cls(1)\n  circfill(x, y, 6, 11)\n  print("PICO-8 LUA", 42, 10, 7)\nend',
@@ -395,6 +397,7 @@
 
     function detectLanguage(text, fileName = '') {
       const lowerName = (fileName || '').toLowerCase();
+      if (/\.(cpp|cc|cxx|hpp|h)$/i.test(lowerName)) return 'cpp';
       if (lowerName.endsWith('.gd')) return 'gdscript';
       if (lowerName.endsWith('.cs')) return 'csharp';
       if (lowerName.endsWith('.p8')) return 'pico8';
@@ -419,6 +422,7 @@
 
       const head = text.slice(0, 4000).trim();
       if (!head) return null;
+      if (/#include\s*<[^>]+>|std::|int\s+main\s*\(/.test(head)) return 'cpp';
       if (/^\s*extends\s+\w+|func\s+_(ready|process|physics_process)\b/m.test(head)) return 'gdscript';
       if (/using\s+UnityEngine|class\s+\w+\s*:\s*MonoBehaviour|Debug\.Log\(/m.test(head)) return 'csharp';
       if (/function\s+_(init|update|draw)\s*\(\)|circfill\s*\(|cls\s*\(/m.test(head)) return 'pico8';
@@ -479,7 +483,7 @@
         if (isZip || /\.(ipa|zip)$/i.test(file.name)) {
           const entries = await readZipEntriesFromTail(file);
           const scriptEntry = entries.find(item =>
-            /\.(gd|cs|p8|rpy|tw|twee|ink|py|js|ts|lua|html|htm|sql|md)$/i.test(item.name) &&
+            /\.(gd|cs|p8|rpy|tw|twee|ink|cpp|cc|cxx|hpp|h|py|js|ts|lua|html|htm|sql|md)$/i.test(item.name) &&
             item.compSize > 0 &&
             item.compSize <= 262144
           );
@@ -668,6 +672,57 @@
 
     function buildRunnerDocument(code, lang) {
       const encodedCode = JSON.stringify(code);
+
+      if (lang === 'cpp') {
+        return buildConsoleShell('C++ Runner', '<div id="out"></div>', `<script>
+          const out = document.getElementById('out');
+          const printLine = (txt, cls = '') => {
+            const d = document.createElement('div');
+            if (cls) d.className = cls;
+            d.textContent = txt;
+            out.appendChild(d);
+          };
+
+          function transpileCpp(src) {
+            let s = src
+              .replace(/\\/\\/.*$/gm, '')
+              .replace(/\\/\\*[\\s\\S]*?\\*\\//g, '')
+              .replace(/^\\s*#include\\s*<[^>]+>\\s*$/gm, '')
+              .replace(/^\\s*using\\s+namespace\\s+std\\s*;\\s*$/gm, '')
+              .replace(/\\bstd::(cout|endl|string|vector|to_string)\\b/g, (_, k) => {
+                if (k === 'cout') return '__cout';
+                if (k === 'endl') return '"\\n"';
+                if (k === 'to_string') return 'String';
+                return '';
+              });
+
+            s = s.replace(/__cout((?:\\s*<<\\s*[^;]+)+);/g, (_, chain) => {
+              const parts = chain.split('<<').slice(1).map(p => p.trim());
+              return '__print(' + parts.join(', ') + ');';
+            });
+
+            s = s
+              .replace(/\\b(int|long|short|float|double|bool|auto|size_t)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=/g, 'let $2 =')
+              .replace(/\\b(int|long|short|float|double|bool|size_t)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*;/g, 'let $2 = 0;')
+              .replace(/\\b(int|long|float|double|bool|void|auto|std::string)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(/g, 'function $2(')
+              .replace(/\\breturn\\s+0\\s*;/g, 'return 0;');
+
+            return s + '\\nif (typeof main === "function") { const __r = main(); if (typeof __r === "number" && __r !== 0) __print("[exit code:", __r + "]"); }';
+          }
+
+          const __print = (...args) => {
+            const text = args.map(a => a === '\\n' ? '' : String(a)).join('');
+            printLine(text);
+          };
+
+          try {
+            const jsBody = transpileCpp(${encodedCode});
+            (new Function('__print', jsBody))(__print);
+          } catch (e) {
+            printLine('C++ Error: ' + (e.message || String(e)), 'err');
+          }
+        <\/script>`);
+      }
 
       if (lang === 'gdscript') {
         return `<!DOCTYPE html>
@@ -1473,7 +1528,7 @@
     profileBtn.addEventListener('click', () => {
       const raw = codeInput.value.trim() || PLACEHOLDERS[codeLangSelect.value] || 'print("Hello")';
       const converted = convertToSupportedLanguage(raw);
-      const lang = converted.converted ? converted.lang : (codeLangSelect.value || 'gdscript');
+      const lang = converted.converted ? converted.lang : (codeLangSelect.value || 'cpp');
       const code = converted.converted ? converted.code : raw;
 
       codeLangSelect.value = lang;
