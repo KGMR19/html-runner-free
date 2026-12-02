@@ -45,6 +45,7 @@
     }
     #code-lang {
       flex: 0 0 auto;
+      max-width: 150px;
       height: 44px;
       background: #18181c;
       color: #30d158;
@@ -68,11 +69,11 @@
       font-size: 14px;
       outline: none;
     }
-    .icon-picker-label {
+    .picker-label {
       flex: 0 0 auto;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       height: 44px;
       padding: 0 12px;
       background: #18181c;
@@ -83,7 +84,7 @@
       font-weight: 500;
       cursor: pointer;
     }
-    #app-icon {
+    #app-icon, #ipa-file {
       display: none;
     }
     #icon-preview {
@@ -214,23 +215,31 @@
 <body>
   <div id="editor-screen">
     <div class="meta-row">
-      <select id="code-lang" aria-label="Язык программирования">
+      <select id="code-lang" aria-label="Язык или игровой движок">
+        <option value="python">Python</option>
+        <option value="canvas">Canvas 2D Game</option>
+        <option value="phaser">Phaser (JS)</option>
+        <option value="three">Three.js (3D)</option>
+        <option value="ink">Ink (Story/RPG)</option>
         <option value="html">HTML</option>
         <option value="js">JavaScript</option>
         <option value="ts">TypeScript</option>
-        <option value="python">Python</option>
         <option value="lua">Lua</option>
         <option value="sql">SQL</option>
         <option value="md">Markdown</option>
       </select>
       <input id="app-name" type="text" placeholder="Название ярлыка">
-      <label class="icon-picker-label" for="app-icon">
+      <label class="picker-label" for="ipa-file">
+        <span>IPA / Файл</span>
+      </label>
+      <input id="ipa-file" type="file" accept=".ipa,.zip,.py,.js,.ts,.lua,.sql,.md,.html,.htm,.txt,application/octet-stream">
+      <label class="picker-label" for="app-icon">
         <img id="icon-preview" alt="Icon">
         <span id="icon-label-text">Иконка</span>
       </label>
       <input id="app-icon" type="file" accept="image/*">
     </div>
-    <textarea id="code-input" placeholder="Вставьте код сюда..."></textarea>
+    <textarea id="code-input" placeholder="Вставьте код или загрузите .ipa / файл..."></textarea>
     <div class="actions">
       <button id="paste-btn" type="button">Вставить код</button>
       <button id="profile-btn" type="button">Профиль</button>
@@ -258,6 +267,7 @@
   <script>
     const codeLangSelect = document.getElementById('code-lang');
     const appNameInput = document.getElementById('app-name');
+    const ipaFileInput = document.getElementById('ipa-file');
     const appIconInput = document.getElementById('app-icon');
     const iconPreview = document.getElementById('icon-preview');
     const iconLabelText = document.getElementById('icon-label-text');
@@ -274,11 +284,17 @@
     const saveFileBtn = document.getElementById('save-file-btn');
     const copyXmlBtn = document.getElementById('copy-xml-btn');
 
+    const SUPPORTED_LANGS = ['python', 'canvas', 'phaser', 'three', 'ink', 'html', 'js', 'ts', 'lua', 'sql', 'md'];
+
     const PLACEHOLDERS = {
+      python: 'print("Привет из Python!")\nfor i in range(1, 4):\n    print(f"Квадрат {i} = {i*i}")',
+      canvas: 'let x = 60, y = 120, vx = 3;\nfunction update(ctx, w, h) {\n  ctx.fillStyle = "#111827";\n  ctx.fillRect(0, 0, w, h);\n  x += vx;\n  if (x < 20 || x > w - 20) vx *= -1;\n  ctx.fillStyle = "#30d158";\n  ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.fill();\n}',
+      phaser: 'function create() {\n  const txt = this.add.text(40, 80, "Phaser 3 работает!", { fontSize: "24px", color: "#30d158" });\n  this.tweens.add({ targets: txt, y: 180, duration: 900, yoyo: true, repeat: -1 });\n}',
+      three: 'function init(scene, camera, renderer, THREE) {\n  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), new THREE.MeshNormalMaterial());\n  scene.add(mesh);\n  return () => { mesh.rotation.x += 0.015; mesh.rotation.y += 0.02; };\n}',
+      ink: 'Вы стоите у входа в подземелье.\n* Открыть дверь -> door\n* Осмотреть факел -> torch\n\n=== door ===\nДверь заперта на ржавый замок.\n* Вернуться -> DONE\n\n=== torch ===\nФакел ярко освещает стены. Вы нашли ключ!\n* Вернуться -> DONE',
       html: '<h1>Привет, мир!</h1>',
       js: 'console.log("Привет из JavaScript!");\nfor (let i = 1; i <= 3; i++) console.log("Шаг", i);',
       ts: 'const greet = (name: string): string => `Привет, ${name}!`;\nconsole.log(greet("TypeScript"));',
-      python: 'print("Привет из Python!")\nfor i in range(1, 4):\n    print(f"Квадрат {i} = {i*i}")',
       lua: 'print("Привет из Lua!")\nfor i = 1, 3 do print("Элемент", i) end',
       sql: 'CREATE TABLE users (id INT, name TEXT);\nINSERT INTO users VALUES (1, "Анна"), (2, "Максим");\nSELECT * FROM users;',
       md: '# Заголовок\n\nТекст на **Markdown** со списком:\n- Пункт 1\n- Пункт 2'
@@ -288,7 +304,7 @@
     let iconBase64 = '';
 
     const savedLang = localStorage.getItem('last_code_lang');
-    if (savedLang && PLACEHOLDERS[savedLang]) {
+    if (savedLang && SUPPORTED_LANGS.includes(savedLang)) {
       codeLangSelect.value = savedLang;
     }
 
@@ -307,9 +323,106 @@
 
     function updatePlaceholder() {
       const lang = codeLangSelect.value;
-      codeInput.placeholder = `Вставьте ${lang.toUpperCase()}-код сюда...\n\nПример:\n${PLACEHOLDERS[lang] || ''}`;
+      codeInput.placeholder = `Вставьте код (${lang.toUpperCase()}) сюда...\n\nПример:\n${PLACEHOLDERS[lang] || ''}`;
     }
     updatePlaceholder();
+
+    function detectLanguage(text, fileName = '') {
+      const lowerName = fileName.toLowerCase();
+      if (lowerName.endsWith('.py')) return 'python';
+      if (lowerName.endsWith('.ts') || lowerName.endsWith('.tsx')) return 'ts';
+      if (lowerName.endsWith('.lua')) return 'lua';
+      if (lowerName.endsWith('.sql')) return 'sql';
+      if (lowerName.endsWith('.md') || lowerName.endsWith('.markdown')) return 'md';
+      if (lowerName.endsWith('.ink')) return 'ink';
+      if (lowerName.endsWith('.html') || lowerName.endsWith('.htm')) return 'html';
+      if (lowerName.endsWith('.js') || lowerName.endsWith('.mjs')) {
+        if (/Phaser\./i.test(text) || /this\.add\.text/i.test(text)) return 'phaser';
+        if (/THREE\./i.test(text) || /PerspectiveCamera/i.test(text)) return 'three';
+        if (/getContext\(['"]2d['"]\)/i.test(text) || /function\s+update\s*\(\s*ctx/i.test(text)) return 'canvas';
+        return 'js';
+      }
+
+      const trimmed = text.trim();
+      if (/^\s*(def |import |from .+ import |print\()/m.test(trimmed)) return 'python';
+      if (/interface\s+\w+|:\s*(string|number|boolean|void)\b/.test(trimmed)) return 'ts';
+      if (/\bfunction\s+\w+\s*\(.*\)\s*[\r\n]+.*\bend\b/s.test(trimmed)) return 'lua';
+      if (/^\s*(SELECT|INSERT|CREATE\s+TABLE|UPDATE|DELETE)\b/im.test(trimmed)) return 'sql';
+      if (/^\s*===\s*\w+\s*===|^\s*\*\s+.+\s*->\s*\w+/m.test(trimmed)) return 'ink';
+      if (/Phaser\./i.test(trimmed)) return 'phaser';
+      if (/THREE\./i.test(trimmed)) return 'three';
+      if (/getContext\(['"]2d['"]\)/i.test(trimmed)) return 'canvas';
+      if (/<!DOCTYPE\s+html|<html|<body|<div|<h1/i.test(trimmed)) return 'html';
+      if (/^\s*#\s+/m.test(trimmed) && !/console\.log|function\s*\(/i.test(trimmed)) return 'md';
+      if (/console\.log|const\s+|let\s+|function\s*\(/i.test(trimmed)) return 'js';
+
+      return null;
+    }
+
+    function convertToSupportedLanguage(text, fileName = '') {
+      const detected = detectLanguage(text, fileName);
+      if (detected && SUPPORTED_LANGS.includes(detected)) {
+        return { lang: detected, code: text, converted: false };
+      }
+
+      // Неподдерживаемый код или бинарный/IPA-контейнер переписываем в поддерживаемый Python
+      const safeLines = text
+        .split(/\r?\n/)
+        .slice(0, 60)
+        .map(line => line.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').slice(0, 140));
+
+      const pyCode = [
+        `# Автоматически переписано в поддерживаемый язык (Python)`,
+        `# Источник: ${fileName || 'ввод пользователя'}`,
+        `source_lines = ${JSON.stringify(safeLines)}`,
+        `print("Загружен файл/код:", ${JSON.stringify(fileName || 'без имени')})`,
+        `print("Строк:", len(source_lines))`,
+        `for idx, line in enumerate(source_lines[:15], 1):`,
+        `    print(f"{idx}: {line}")`
+      ].join('\n');
+
+      return { lang: 'python', code: pyCode, converted: true };
+    }
+
+    async function extractReadableTextFromFile(file) {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4B;
+
+      if (isZip) {
+        const decoder = new TextDecoder('utf-8', { fatal: false });
+        const rawStr = decoder.decode(bytes);
+        const matches = [...rawStr.matchAll(/[A-Za-z0-9_./-]+\.(?:plist|json|xml|js|py|lua|html|txt)/gi)]
+          .map(m => m[0]);
+        const uniqueEntries = [...new Set(matches)].slice(0, 40);
+        return [
+          `Архив/пакет: ${file.name} (${file.size} байт)`,
+          `Обнаруженные пути внутри пакета:`,
+          ...uniqueEntries.map(p => ` - ${p}`)
+        ].join('\n');
+      }
+
+      return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    }
+
+    ipaFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const extracted = await extractReadableTextFromFile(file);
+        const result = convertToSupportedLanguage(extracted, file.name);
+        codeLangSelect.value = result.lang;
+        localStorage.setItem('last_code_lang', result.lang);
+        updatePlaceholder();
+        codeInput.value = result.code;
+        localStorage.setItem('last_html_code', result.code);
+      } catch (err) {
+        const fallback = convertToSupportedLanguage(`Файл: ${file.name}`, file.name);
+        codeLangSelect.value = fallback.lang;
+        codeInput.value = fallback.code;
+      }
+      ipaFileInput.value = '';
+    });
 
     codeLangSelect.addEventListener('change', () => {
       localStorage.setItem('last_code_lang', codeLangSelect.value);
@@ -418,6 +531,171 @@
 
     function buildRunnerDocument(code, lang) {
       const encodedCode = JSON.stringify(code);
+
+      if (lang === 'canvas') {
+        return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0d0f; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    .err { position: fixed; top: 16px; left: 16px; right: 16px; color: #ff453a; font-family: monospace; font-size: 13px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="err" class="err"></div>
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const errEl = document.getElementById('err');
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+    try {
+      (new Function('canvas', 'ctx', ${encodedCode}))(canvas, ctx);
+      if (typeof window.update === 'function') {
+        const loop = () => {
+          try { window.update(ctx, canvas.width, canvas.height); } catch (e) { errEl.textContent = e.message; return; }
+          requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      }
+    } catch (e) {
+      errEl.textContent = e.stack || e.message || String(e);
+    }
+  <\/script>
+</body>
+</html>`;
+      }
+
+      if (lang === 'phaser') {
+        return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <style>html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0d0f; }</style>
+</head>
+<body>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"><\/script>
+  <script>
+    const userFn = new Function('Phaser', ${encodedCode} + '\\nreturn { preload: typeof preload === "function" ? preload : undefined, create: typeof create === "function" ? create : undefined, update: typeof update === "function" ? update : undefined };');
+    const hooks = userFn(Phaser) || {};
+    new Phaser.Game({
+      type: Phaser.AUTO,
+      width: window.innerWidth,
+      height: window.innerHeight,
+      backgroundColor: '#0d0d0f',
+      scene: hooks
+    });
+  <\/script>
+</body>
+</html>`;
+      }
+
+      if (lang === 'three') {
+        return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <style>html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0d0f; }</style>
+</head>
+<body>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.min.js"><\/script>
+  <script>
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.z = 4;
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+    const onFrame = (new Function('scene', 'camera', 'renderer', 'THREE', ${encodedCode}))(scene, camera, renderer, THREE);
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+    const animate = () => {
+      requestAnimationFrame(animate);
+      if (typeof onFrame === 'function') onFrame();
+      renderer.render(scene, camera);
+    };
+    animate();
+  <\/script>
+</body>
+</html>`;
+      }
+
+      if (lang === 'ink') {
+        return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #0d0d0f;
+      color: #f5f5f7;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: calc(20px + env(safe-area-inset-top, 44px)) 18px calc(28px + env(safe-area-inset-bottom, 24px));
+    }
+    p { line-height: 1.55; margin: 0 0 12px; font-size: 16px; }
+    .choice {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 12px 14px;
+      margin-bottom: 8px;
+      border-radius: 12px;
+      border: 1px solid #2c2c32;
+      background: #18181c;
+      color: #30d158;
+      font-size: 15px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="story"></div>
+  <div id="choices"></div>
+  <script src="https://cdn.jsdelivr.net/npm/inkjs@2.2.3/dist/ink.js"><\/script>
+  <script>
+    const storyEl = document.getElementById('story');
+    const choicesEl = document.getElementById('choices');
+    const compiler = new inkjs.Compiler(${encodedCode});
+    const story = compiler.Compile();
+    function step() {
+      choicesEl.innerHTML = '';
+      while (story.canContinue) {
+        const p = document.createElement('p');
+        p.textContent = story.Continue();
+        storyEl.appendChild(p);
+      }
+      story.currentChoices.forEach((c, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'choice';
+        btn.textContent = c.text;
+        btn.onclick = () => {
+          story.ChooseChoiceIndex(idx);
+          step();
+        };
+        choicesEl.appendChild(btn);
+      });
+    }
+    step();
+  <\/script>
+</body>
+</html>`;
+      }
 
       if (lang === 'js') {
         return buildConsoleShell('JavaScript Output', '<div id="out"></div>', `<script>
@@ -574,7 +852,6 @@
 </html>`;
       }
 
-      // По умолчанию: HTML
       const safeStyle = `<style>html,body{margin:0;min-height:100%;background:#ffffff;padding:calc(20px + env(safe-area-inset-top,44px)) 20px calc(20px + env(safe-area-inset-bottom,24px));box-sizing:border-box;font-family:-apple-system,sans-serif;}</style>`;
       const hasHead = /<head[\s>]/i.test(code);
       return /<[a-z][\s\S]*>/i.test(code)
@@ -652,11 +929,15 @@
     function runCode(rawCode, langOverride) {
       const trimmed = (rawCode || '').trim();
       if (!trimmed) return;
-      const lang = langOverride || codeLangSelect.value || 'html';
-      localStorage.setItem('last_html_code', trimmed);
+      const converted = convertToSupportedLanguage(trimmed);
+      const lang = (langOverride && SUPPORTED_LANGS.includes(langOverride)) ? langOverride : converted.lang;
+      const codeToRun = converted.converted ? converted.code : trimmed;
+
+      codeLangSelect.value = lang;
+      localStorage.setItem('last_html_code', codeToRun);
       localStorage.setItem('last_code_lang', lang);
 
-      const content = buildRunnerDocument(trimmed, lang);
+      const content = buildRunnerDocument(codeToRun, lang);
 
       window.scrollTo(0, 0);
       editorScreen.style.display = 'none';
@@ -693,7 +974,7 @@
     const langFromUrl = searchParams.get('lang') || hashParams.get('lang');
     const autoRun = searchParams.get('autorun') === '1' || hashParams.get('autorun') === '1';
 
-    if (langFromUrl && PLACEHOLDERS[langFromUrl]) {
+    if (langFromUrl && SUPPORTED_LANGS.includes(langFromUrl)) {
       codeLangSelect.value = langFromUrl;
       updatePlaceholder();
     }
@@ -734,8 +1015,13 @@
     });
 
     profileBtn.addEventListener('click', () => {
-      const lang = codeLangSelect.value || 'html';
-      const code = codeInput.value.trim() || PLACEHOLDERS[lang] || '<h1>Hello</h1>';
+      const raw = codeInput.value.trim() || PLACEHOLDERS[codeLangSelect.value] || 'print("Hello")';
+      const converted = convertToSupportedLanguage(raw);
+      const lang = converted.converted ? converted.lang : (codeLangSelect.value || 'python');
+      const code = converted.converted ? converted.code : raw;
+
+      codeLangSelect.value = lang;
+      codeInput.value = code;
       currentProfileXml = buildProfileXml(code, lang);
       profileXmlPreview.value = currentProfileXml;
       modalStatusHint.textContent =
