@@ -225,9 +225,9 @@
     }
 
     function buildProfileXml(html) {
-      const baseUrl = location.href.split('#')[0];
-      const encoded = encodeHtml(html);
-      const targetUrl = `${baseUrl}#autorun=1&code=${encoded}`;
+      const cleanBaseUrl = location.href.split('#')[0].split('?')[0];
+      const encoded = encodeURIComponent(encodeHtml(html));
+      const targetUrl = `${cleanBaseUrl}?autorun=1&code=${encoded}`;
 
       localStorage.setItem('last_html_code', html);
 
@@ -322,19 +322,19 @@
       } catch (e) {}
     }
 
-    const rawHash = location.hash.startsWith('#') ? location.hash.slice(1) : '';
-    const params = new URLSearchParams(rawHash);
-    const codeFromHash = params.get('code');
-    const gistFromHash = params.get('gist');
-    const autoRun = params.get('autorun') === '1';
+    const searchParams = new URLSearchParams(location.search);
+    const hashParams = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : '');
+    const codeFromUrl = searchParams.get('code') || hashParams.get('code');
+    const gistFromUrl = searchParams.get('gist') || hashParams.get('gist');
+    const autoRun = searchParams.get('autorun') === '1' || hashParams.get('autorun') === '1';
 
-    if (gistFromHash) {
+    if (gistFromUrl) {
       const saved = localStorage.getItem('last_html_code');
       if (saved) codeInput.value = saved;
-      runFromGist(gistFromHash, autoRun);
-    } else if (codeFromHash) {
+      runFromGist(gistFromUrl, autoRun);
+    } else if (codeFromUrl) {
       try {
-        const decoded = decodeHtml(codeFromHash);
+        const decoded = decodeHtml(decodeURIComponent(codeFromUrl));
         codeInput.value = decoded;
         localStorage.setItem('last_html_code', decoded);
         if (autoRun) {
