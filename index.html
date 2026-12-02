@@ -6,7 +6,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="HTML Runner">
+  <meta name="theme-color" content="#0d0d0f">
   <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
   <title>HTML Runner</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -18,25 +20,27 @@
     }
     #editor-screen {
       display: flex; flex-direction: column; justify-content: center; align-items: center;
-      gap: 16px; height: 100%; padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+      gap: 16px; height: 100%;
+      padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
     }
     textarea {
-      width: 100%; max-width: 600px; height: 45vh;
+      width: 100%; max-width: 640px; height: 48vh;
       background: #18181c; color: #e5e5ea;
       border: 1px solid #2c2c32; border-radius: 14px;
       padding: 14px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 14px;
       resize: none; outline: none;
     }
     .actions {
-      display: flex; gap: 12px; width: 100%; max-width: 600px;
+      display: flex; gap: 10px; width: 100%; max-width: 640px;
     }
     button {
       flex: 1; height: 52px; border: none; border-radius: 14px;
-      font-size: 16px; font-weight: 600; cursor: pointer;
+      font-size: 15px; font-weight: 600; cursor: pointer;
       transition: opacity 0.15s;
     }
     button:active { opacity: 0.75; }
     #paste-btn { background: #2c2c32; color: #ffffff; }
+    #profile-btn { background: #30d158; color: #000000; }
     #run-btn { background: #0a84ff; color: #ffffff; }
     #runner-frame {
       display: none; position: fixed; inset: 0;
@@ -48,8 +52,9 @@
   <div id="editor-screen">
     <textarea id="code-input" placeholder="Вставьте HTML-код сюда..."></textarea>
     <div class="actions">
-      <button id="paste-btn">Вставить код</button>
-      <button id="run-btn">Запустить</button>
+      <button id="paste-btn" type="button">Вставить код</button>
+      <button id="profile-btn" type="button">Профиль</button>
+      <button id="run-btn" type="button">Запустить</button>
     </div>
   </div>
 
@@ -58,13 +63,47 @@
   <script>
     const codeInput = document.getElementById('code-input');
     const pasteBtn = document.getElementById('paste-btn');
+    const profileBtn = document.getElementById('profile-btn');
     const runBtn = document.getElementById('run-btn');
     const editorScreen = document.getElementById('editor-screen');
     const runnerFrame = document.getElementById('runner-frame');
 
-    // Восстанавливаем последний вставленный код
-    const saved = localStorage.getItem('last_html_code');
-    if (saved) codeInput.value = saved;
+    function runCode(html) {
+      const trimmed = (html || '').trim();
+      if (!trimmed) return;
+      localStorage.setItem('last_html_code', trimmed);
+      editorScreen.style.display = 'none';
+      runnerFrame.style.display = 'block';
+      runnerFrame.srcdoc = trimmed;
+    }
+
+    function encodeHtml(str) {
+      return btoa(unescape(encodeURIComponent(str)));
+    }
+
+    function decodeHtml(b64) {
+      return decodeURIComponent(escape(atob(b64)));
+    }
+
+    // Загрузка кода из хэша ссылки (#code=... или #autorun=1&code=...)
+    const rawHash = location.hash.startsWith('#') ? location.hash.slice(1) : '';
+    const params = new URLSearchParams(rawHash);
+    const codeFromHash = params.get('code');
+    const autoRun = params.get('autorun') === '1';
+
+    if (codeFromHash) {
+      try {
+        const decoded = decodeHtml(codeFromHash);
+        codeInput.value = decoded;
+        localStorage.setItem('last_html_code', decoded);
+        if (autoRun) {
+          runCode(decoded);
+        }
+      } catch (e) {}
+    } else {
+      const saved = localStorage.getItem('last_html_code');
+      if (saved) codeInput.value = saved;
+    }
 
     pasteBtn.addEventListener('click', async () => {
       try {
@@ -79,12 +118,69 @@
     });
 
     runBtn.addEventListener('click', () => {
-      const html = codeInput.value.trim();
-      if (!html) return;
-      localStorage.setItem('last_html_code', html);
-      editorScreen.style.display = 'none';
-      runnerFrame.style.display = 'block';
-      runnerFrame.srcdoc = html;
+      runCode(codeInput.value);
+    });
+
+    profileBtn.addEventListener('click', () => {
+      const html = codeInput.value.trim() || '<h1>Hello</h1>';
+      const baseUrl = location.href.split('#')[0];
+      const targetUrl = `${baseUrl}#autorun=1&code=${encodeHtml(html)}`;
+
+      const uuid1 = crypto.randomUUID().toUpperCase();
+      const uuid2 = crypto.randomUUID().toUpperCase();
+
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>FullScreen</key>
+      <true/>
+      <key>IsRemovable</key>
+      <true/>
+      <key>Label</key>
+      <string>HTML Runner</string>
+      <key>PayloadDescription</key>
+      <string>HTML Runner WebClip</string>
+      <key>PayloadDisplayName</key>
+      <string>HTML Runner</string>
+      <key>PayloadIdentifier</key>
+      <string>com.kgmr19.webclip.${uuid2}</string>
+      <key>PayloadType</key>
+      <string>com.apple.webClip.managed</string>
+      <key>PayloadUUID</key>
+      <string>${uuid2}</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>PrecomposedIcon</key>
+      <true/>
+      <key>URL</key>
+      <string>${targetUrl}</string>
+    </dict>
+  </array>
+  <key>PayloadDisplayName</key>
+  <string>HTML Runner</string>
+  <key>PayloadIdentifier</key>
+  <string>com.kgmr19.profile.${uuid1}</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>${uuid1}</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>`;
+
+      const blob = new Blob([xml], { type: 'application/x-apple-aspen-config' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'html-runner.mobileconfig';
+      link.click();
+      URL.revokeObjectURL(link.href);
     });
 
     if ('serviceWorker' in navigator) {
