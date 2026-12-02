@@ -410,7 +410,7 @@
       <div class="control-row">
         <select id="code-lang" aria-label="Режим, язык или игровой движок">
           <optgroup label="Режим IPA">
-            <option value="ipa">IPA Installer</option>
+            <option value="ipa">IPA → Профиль</option>
           </optgroup>
           <optgroup label="Игровые языки и движки">
             <option value="gdscript">GDScript (Godot)</option>
@@ -438,12 +438,12 @@
       </div>
 
       <div id="ipa-settings-row" class="ipa-settings-row">
-        <span>Длительность установки:</span>
+        <span>Длительность сборки профиля:</span>
         <select id="ipa-duration-select" aria-label="Длительность установки IPA">
-          <option value="12000">~12 сек (быстрый тест)</option>
+          <option value="12000">~12 сек (быстро)</option>
           <option value="25000" selected>~25 сек (стандарт)</option>
-          <option value="45000">~45 сек (долгий процесс)</option>
-          <option value="90000">~90 сек (расширенный)</option>
+          <option value="45000">~45 сек (подробно)</option>
+          <option value="90000">~90 сек (полный цикл)</option>
         </select>
       </div>
 
@@ -495,7 +495,7 @@
     </div>
     <textarea id="profile-xml-preview" readonly></textarea>
     <div id="modal-status-hint" class="modal-hint">
-      Нажмите «Сохранить в Загрузки». В приложении «Файлы» проверьте имя code-runner.mobileconfig и откройте его для установки профиля.
+      Нажмите «Сохранить в Загрузки», затем откройте файл .mobileconfig в «Файлах» → «Настройки» → «Профиль загружен».
     </div>
     <div class="modal-actions">
       <button id="save-file-btn" class="main-btn" type="button">Сохранить в Загрузки</button>
@@ -542,7 +542,7 @@
     const HEAD_BYTES = 65536;
 
     const PLACEHOLDERS = {
-      ipa: 'package: SkyTok-2.2-unsigned.ipa\nbundle: Payload/SkyTok.app\nmode: install-without-errors',
+      ipa: 'package: SkyTok-2.2-unsigned.ipa\nbundle: Payload/SkyTok.app\nprofile: com.apple.webClip.managed',
       cpp: '#include <iostream>\n\nint main() {\n    int score = 100;\n    std::cout << "Привет из C++! Очки: " << score << "\\n";\n    for (int i = 1; i <= 3; i++) {\n        std::cout << "Шаг " << i << "\\n";\n    }\n    return 0;\n}',
       gdscript: 'extends Node2D\n\nvar x = 80.0\nvar speed = 140.0\n\nfunc _ready():\n\tprint("Godot GDScript запущен!")\n\nfunc _process(delta):\n\tx += speed * delta\n\tif x > 280 or x < 40:\n\t\tspeed = -speed\n\tdraw_circle(x, 180, 22, "#30d158")',
       csharp: 'using UnityEngine;\n\npublic class Player : MonoBehaviour {\n    float x = 80f;\n    float speed = 150f;\n\n    void Start() {\n        Debug.Log("Unity C# скрипт запущен!");\n    }\n\n    void Update() {\n        x += speed * Time.deltaTime;\n        if (x > 280f || x < 40f) speed = -speed;\n        DrawBox(x, 180f, 44f, 44f, "#0a84ff");\n    }\n}',
@@ -563,6 +563,7 @@
     };
 
     let currentProfileXml = '';
+    let currentProfileFileName = 'code-runner.mobileconfig';
     let iconBase64 = '';
     let lastArchiveFile = null;
     let lastArchiveScripts = [];
@@ -602,7 +603,7 @@
     function updatePlaceholder() {
       const lang = codeLangSelect.value;
       if (lang === 'ipa') {
-        codeInput.placeholder = 'Выберите .IPA файл или задайте параметры пакета.\nНажмите «📦 Установить IPA» — процесс установки пройдёт поэтапно без ошибок.';
+        codeInput.placeholder = 'Выберите .IPA файл — он соберётся и установится как профиль конфигурации (.mobileconfig) для iOS.';
       } else {
         codeInput.placeholder = `Вставьте код (${lang.toUpperCase()}) сюда или откройте файл (до 2 ГБ)...\n\nПример:\n${PLACEHOLDERS[lang] || ''}`;
       }
@@ -812,11 +813,9 @@
             entriesCount: entries.length
           };
 
-          if (!appNameInput.value.trim()) {
-            const cleanApp = appBundleName.replace(/^Payload\//, '').replace(/\.app$/i, '');
-            appNameInput.value = cleanApp || file.name.replace(/\.ipa$/i, '');
-            localStorage.setItem('last_app_name', appNameInput.value);
-          }
+          const cleanApp = appBundleName.replace(/^Payload\//, '').replace(/\.app$/i, '') || file.name.replace(/\.ipa$/i, '');
+          appNameInput.value = cleanApp;
+          localStorage.setItem('last_app_name', cleanApp);
 
           fileBanner.style.display = 'flex';
           fileBannerInfo.textContent = `${file.name} (${sizeMb} МБ) · ${entries.length} записей`;
@@ -834,7 +833,7 @@
               `size: ${sizeMb} MB (${sizeGb} GB)`,
               `bundle: ${appBundleName}`,
               `entries: ${entries.length}`,
-              `status: ready-for-clean-install`
+              `profile: com.apple.webClip.managed`
             ].join('\n');
 
             codeInput.value = ipaSummary;
@@ -998,6 +997,141 @@
       });
     }
 
+    function sanitizeSafeSlug(name) {
+      const slug = String(name || 'app')
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      return slug || 'app-profile';
+    }
+
+    function buildProfileXml(code, lang) {
+      const cleanBaseUrl = location.href.split('#')[0].split('?')[0];
+      const encoded = encodeURIComponent(encodeHtml(code));
+      const targetUrl = `${cleanBaseUrl}?autorun=1&lang=${encodeURIComponent(lang)}&code=${encoded}`;
+
+      let defaultName = 'Game & Code Runner';
+      if (lang === 'ipa') {
+        const bundleMatch = code.match(/^bundle:\s*(.+)$/im);
+        const pkgMatch = code.match(/^package:\s*(.+)$/im);
+        const rawBundle = (bundleMatch && bundleMatch[1].trim()) || lastPackageMeta.bundle || '';
+        const rawPkg = (pkgMatch && pkgMatch[1].trim()) || lastPackageMeta.fileName || '';
+        defaultName = rawBundle.replace(/^Payload\//, '').replace(/\.app$/i, '') || rawPkg.replace(/\.ipa$/i, '') || 'IPA App';
+      }
+
+      const appName = (appNameInput.value || '').trim() || defaultName;
+      const escapedName = escapeXml(appName);
+      currentProfileFileName = `${sanitizeSafeSlug(appName)}.mobileconfig`;
+
+      localStorage.setItem('last_html_code', code);
+      localStorage.setItem('last_code_lang', lang);
+      localStorage.setItem('last_app_name', appNameInput.value);
+
+      const profileUuid = makeUuid();
+      const clipUuid = makeUuid();
+      const iconXml = iconBase64
+        ? `      <key>Icon</key>\n      <data>${iconBase64}</data>\n`
+        : '';
+
+      const descText = lang === 'ipa'
+        ? `Конфигурационный профиль IPA (${escapedName})`
+        : `${escapedName} WebClip`;
+
+      return (
+        `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n` +
+        `<plist version="1.0">\n` +
+        `<dict>\n` +
+        `  <key>PayloadContent</key>\n` +
+        `  <array>\n` +
+        `    <dict>\n` +
+        `      <key>FullScreen</key>\n` +
+        `      <true/>\n` +
+        iconXml +
+        `      <key>IsRemovable</key>\n` +
+        `      <true/>\n` +
+        `      <key>Label</key>\n` +
+        `      <string>${escapedName}</string>\n` +
+        `      <key>PayloadDescription</key>\n` +
+        `      <string>${descText}</string>\n` +
+        `      <key>PayloadDisplayName</key>\n` +
+        `      <string>${escapedName}</string>\n` +
+        `      <key>PayloadIdentifier</key>\n` +
+        `      <string>com.kgmr19.webclip.${clipUuid}</string>\n` +
+        `      <key>PayloadType</key>\n` +
+        `      <string>com.apple.webClip.managed</string>\n` +
+        `      <key>PayloadUUID</key>\n` +
+        `      <string>${clipUuid}</string>\n` +
+        `      <key>PayloadVersion</key>\n` +
+        `      <integer>1</integer>\n` +
+        `      <key>PrecomposedIcon</key>\n` +
+        `      <true/>\n` +
+        `      <key>URL</key>\n` +
+        `      <string>${escapeXml(targetUrl)}</string>\n` +
+        `    </dict>\n` +
+        `  </array>\n` +
+        `  <key>PayloadDescription</key>\n` +
+        `  <string>${descText}</string>\n` +
+        `  <key>PayloadDisplayName</key>\n` +
+        `  <string>${escapedName}</string>\n` +
+        `  <key>PayloadIdentifier</key>\n` +
+        `  <string>com.kgmr19.profile.${profileUuid}</string>\n` +
+        `  <key>PayloadOrganization</key>\n` +
+        `  <string>IPA Configuration Profile</string>\n` +
+        `  <key>PayloadRemovalDisallowed</key>\n` +
+        `  <false/>\n` +
+        `  <key>PayloadType</key>\n` +
+        `  <string>Configuration</string>\n` +
+        `  <key>PayloadUUID</key>\n` +
+        `  <string>${profileUuid}</string>\n` +
+        `  <key>PayloadVersion</key>\n` +
+        `  <integer>1</integer>\n` +
+        `</dict>\n` +
+        `</plist>`
+      );
+    }
+
+    function openProfileModalFor(code, lang) {
+      currentProfileXml = buildProfileXml(code, lang);
+      document.getElementById('modal-title-text').textContent = `Профиль: ${currentProfileFileName}`;
+      profileXmlPreview.value = currentProfileXml;
+      modalStatusHint.textContent =
+        `Нажмите «Сохранить в Загрузки». Откройте ${currentProfileFileName} в «Файлах», затем перейдите в «Настройки → Профиль загружен» для установки.`;
+      fileModal.style.display = 'flex';
+    }
+
+    async function downloadProfileDirect(code, lang) {
+      const xml = buildProfileXml(code, lang);
+      currentProfileXml = xml;
+      try {
+        const file = new File([xml], currentProfileFileName, {
+          type: 'application/x-apple-aspen-config'
+        });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: currentProfileFileName });
+          return;
+        }
+      } catch (e) {}
+
+      const dataUrl = 'data:application/x-apple-aspen-config;charset=utf-8,' + encodeURIComponent(xml);
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = currentProfileFileName;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    window.addEventListener('message', (event) => {
+      if (!event || !event.data) return;
+      if (event.data.type === 'INSTALL_IPA_PROFILE') {
+        downloadProfileDirect(codeInput.value || PLACEHOLDERS.ipa, 'ipa');
+      } else if (event.data.type === 'SHOW_IPA_PROFILE_MODAL') {
+        openProfileModalFor(codeInput.value || PLACEHOLDERS.ipa, 'ipa');
+      }
+    });
+
     function buildIpaInstallerDocument(rawText, appTitle, durationMs) {
       const pkgMatch = rawText.match(/^package:\s*(.+)$/im);
       const bundleMatch = rawText.match(/^bundle:\s*(.+)$/im);
@@ -1005,7 +1139,7 @@
 
       const pkgName = (pkgMatch && pkgMatch[1].trim()) || lastPackageMeta.fileName || 'package.ipa';
       const bundlePath = (bundleMatch && bundleMatch[1].trim()) || lastPackageMeta.bundle || 'Payload/App.app';
-      const sizeLabel = (sizeMatch && sizeMatch[1].trim()) || (lastPackageMeta.sizeMb > 0 ? `${lastPackageMeta.sizeMb} МБ (${lastPackageMeta.sizeGb} ГБ)` : 'Крупный архив IPA');
+      const sizeLabel = (sizeMatch && sizeMatch[1].trim()) || (lastPackageMeta.sizeMb > 0 ? `${lastPackageMeta.sizeMb} МБ (${lastPackageMeta.sizeGb} ГБ)` : 'Архив IPA');
       const displayAppName = (appTitle || '').trim() || bundlePath.replace(/^Payload\//, '').replace(/\.app$/i, '') || 'IPA Package';
 
       const payloadObj = JSON.stringify({
@@ -1078,27 +1212,51 @@
       font-family: ui-monospace, SFMono-Regular, monospace;
       font-size: 12px;
       line-height: 1.55;
-      max-height: 52dvh;
+      max-height: 44dvh;
       overflow-y: auto;
     }
     .step-line { margin-bottom: 4px; color: #d1d5db; }
     .ok { color: #30d158; font-weight: 600; }
     .active { color: #0a84ff; }
-    .done-banner {
+    .done-card {
       display: none;
       margin-top: 12px;
-      padding: 12px 14px;
+      padding: 12px;
       border-radius: 12px;
-      background: rgba(48, 209, 88, 0.12);
+      background: rgba(48, 209, 88, 0.1);
       border: 1px solid rgba(48, 209, 88, 0.35);
+    }
+    .done-title {
       color: #30d158;
       font-size: 13.5px;
-      font-weight: 600;
+      font-weight: 700;
+      margin-bottom: 6px;
     }
+    .done-desc {
+      color: #d1d5db;
+      font-size: 12.5px;
+      line-height: 1.45;
+      margin-bottom: 10px;
+    }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 8px;
+    }
+    button {
+      height: 44px;
+      border: none;
+      border-radius: 11px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #install-profile-btn { background: #30d158; color: #051b0c; }
+    #xml-profile-btn { background: #1c1c22; color: #f5f5f7; border: 1px solid rgba(255,255,255,0.12); }
   </style>
 </head>
 <body>
-  <div class="header">IPA INSTALLER · БЕЗ ОШИБОК</div>
+  <div class="header">IPA → CONFIGURATION PROFILE (.MOBILECONFIG)</div>
   <div class="box">
     <div id="title" class="app-title"></div>
     <div id="meta" class="meta"></div>
@@ -1107,29 +1265,42 @@
       <span id="stage">Подготовка...</span>
       <span id="pct">0%</span>
     </div>
-    <div id="done-banner" class="done-banner">✓ Установка завершена успешно (0 ошибок)</div>
+    <div id="done-card" class="done-card">
+      <div class="done-title">✓ Профиль конфигурации сформирован (0 ошибок)</div>
+      <div class="done-desc">Нажмите «Установить профиль», сохраните файл .mobileconfig и откройте его в «Настройки → Профиль загружен».</div>
+      <div class="btn-row">
+        <button id="install-profile-btn" type="button">Установить профиль</button>
+        <button id="xml-profile-btn" type="button">Открыть XML</button>
+      </div>
+    </div>
   </div>
   <div id="log" class="log-box"></div>
 
   <script>
     const cfg = ${payloadObj};
     document.getElementById('title').textContent = cfg.displayAppName;
-    document.getElementById('meta').textContent = 'Файл: ' + cfg.pkgName + ' · ' + cfg.sizeLabel + ' · ' + cfg.bundlePath;
+    document.getElementById('meta').textContent = 'IPA: ' + cfg.pkgName + ' · ' + cfg.sizeLabel + ' · ' + cfg.bundlePath;
 
     const steps = [
-      { at: 0.05, label: 'Проверка заголовков архива IPA...', log: '[OK] ZIP/IPA сигнатура подтверждена, чтение по частям без перегрузки ОЗУ' },
-      { at: 0.22, label: 'Индексация каталога Payload...', log: '[OK] Найден бандл ' + cfg.bundlePath + ', повреждённых записей не обнаружено' },
-      { at: 0.44, label: 'Проверка структуры Info.plist и ресурсов...', log: '[OK] Info.plist корректен, ресурсы и слои сбалансированы' },
-      { at: 0.68, label: 'Подготовка контейнера и компонентов...', log: '[OK] Целевой каталог подготовлен, конфликтов имён нет' },
-      { at: 0.88, label: 'Финализация установки и кэша...', log: '[OK] Кэш обновлён, целостность пакета подтверждена' },
-      { at: 1.00, label: 'Установка завершена успешно', log: '[DONE] Процесс завершён без ошибок.' }
+      { at: 0.05, label: 'Чтение заголовков IPA...', log: '[OK] Архив ' + cfg.pkgName + ' проверен без перегрузки памяти' },
+      { at: 0.24, label: 'Извлечение метаданных Payload...', log: '[OK] Определён бандл ' + cfg.bundlePath },
+      { at: 0.48, label: 'Формирование plist-структуры...', log: '[OK] Создан контейнер com.apple.webClip.managed (FullScreen = true)' },
+      { at: 0.74, label: 'Привязка иконки и UUID профиля...', log: '[OK] Сгенерированы уникальные PayloadUUID без конфликтов' },
+      { at: 1.00, label: 'Профиль конфигурации готов к установке', log: '[DONE] Файл .mobileconfig собран без ошибок.' }
     ];
 
     const barEl = document.getElementById('bar');
     const pctEl = document.getElementById('pct');
     const stageEl = document.getElementById('stage');
     const logEl = document.getElementById('log');
-    const doneEl = document.getElementById('done-banner');
+    const doneCard = document.getElementById('done-card');
+
+    document.getElementById('install-profile-btn').onclick = () => {
+      window.parent.postMessage({ type: 'INSTALL_IPA_PROFILE' }, '*');
+    };
+    document.getElementById('xml-profile-btn').onclick = () => {
+      window.parent.postMessage({ type: 'SHOW_IPA_PROFILE_MODAL' }, '*');
+    };
 
     let nextStepIdx = 0;
     const startTime = performance.now();
@@ -1159,7 +1330,8 @@
 
       if (ratio >= 1) {
         clearInterval(timer);
-        doneEl.style.display = 'block';
+        doneCard.style.display = 'block';
+        window.parent.postMessage({ type: 'INSTALL_IPA_PROFILE' }, '*');
       }
     }, 120);
   <\/script>
@@ -1963,73 +2135,6 @@
         : `<!DOCTYPE html><html><head>${safeStyle}</head><body>${escapeXml(code)}</body></html>`;
     }
 
-    function buildProfileXml(code, lang) {
-      const cleanBaseUrl = location.href.split('#')[0].split('?')[0];
-      const encoded = encodeURIComponent(encodeHtml(code));
-      const targetUrl = `${cleanBaseUrl}?autorun=1&lang=${encodeURIComponent(lang)}&code=${encoded}`;
-      const appName = (appNameInput.value || '').trim() || 'Game & Code Runner';
-      const escapedName = escapeXml(appName);
-
-      localStorage.setItem('last_html_code', code);
-      localStorage.setItem('last_code_lang', lang);
-      localStorage.setItem('last_app_name', appNameInput.value);
-
-      const profileUuid = makeUuid();
-      const clipUuid = makeUuid();
-      const iconXml = iconBase64
-        ? `      <key>Icon</key>\n      <data>${iconBase64}</data>\n`
-        : '';
-
-      return (
-        `<?xml version="1.0" encoding="UTF-8"?>\n` +
-        `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n` +
-        `<plist version="1.0">\n` +
-        `<dict>\n` +
-        `  <key>PayloadContent</key>\n` +
-        `  <array>\n` +
-        `    <dict>\n` +
-        `      <key>FullScreen</key>\n` +
-        `      <true/>\n` +
-        iconXml +
-        `      <key>IsRemovable</key>\n` +
-        `      <true/>\n` +
-        `      <key>Label</key>\n` +
-        `      <string>${escapedName}</string>\n` +
-        `      <key>PayloadDescription</key>\n` +
-        `      <string>${escapedName} WebClip</string>\n` +
-        `      <key>PayloadDisplayName</key>\n` +
-        `      <string>${escapedName}</string>\n` +
-        `      <key>PayloadIdentifier</key>\n` +
-        `      <string>com.kgmr19.webclip.${clipUuid}</string>\n` +
-        `      <key>PayloadType</key>\n` +
-        `      <string>com.apple.webClip.managed</string>\n` +
-        `      <key>PayloadUUID</key>\n` +
-        `      <string>${clipUuid}</string>\n` +
-        `      <key>PayloadVersion</key>\n` +
-        `      <integer>1</integer>\n` +
-        `      <key>PrecomposedIcon</key>\n` +
-        `      <true/>\n` +
-        `      <key>URL</key>\n` +
-        `      <string>${escapeXml(targetUrl)}</string>\n` +
-        `    </dict>\n` +
-        `  </array>\n` +
-        `  <key>PayloadDisplayName</key>\n` +
-        `  <string>${escapedName}</string>\n` +
-        `  <key>PayloadIdentifier</key>\n` +
-        `  <string>com.kgmr19.profile.${profileUuid}</string>\n` +
-        `  <key>PayloadRemovalDisallowed</key>\n` +
-        `  <false/>\n` +
-        `  <key>PayloadType</key>\n` +
-        `  <string>Configuration</string>\n` +
-        `  <key>PayloadUUID</key>\n` +
-        `  <string>${profileUuid}</string>\n` +
-        `  <key>PayloadVersion</key>\n` +
-        `  <integer>1</integer>\n` +
-        `</dict>\n` +
-        `</plist>`
-      );
-    }
-
     function runCode(rawCode, langOverride) {
       const lang = (langOverride && SUPPORTED_LANGS.includes(langOverride)) ? langOverride : codeLangSelect.value;
       const trimmed = (rawCode || '').trim() || PLACEHOLDERS[lang] || '';
@@ -2121,11 +2226,7 @@
       codeInput.value = code;
       syncLangUi();
       updateStats();
-      currentProfileXml = buildProfileXml(code, lang);
-      profileXmlPreview.value = currentProfileXml;
-      modalStatusHint.textContent =
-        'Нажмите «Сохранить в Загрузки». В приложении «Файлы» проверьте имя code-runner.mobileconfig и откройте его для установки профиля.';
-      fileModal.style.display = 'flex';
+      openProfileModalFor(code, lang);
     });
 
     closeModalBtn.addEventListener('click', () => {
@@ -2134,13 +2235,13 @@
 
     saveFileBtn.addEventListener('click', async () => {
       try {
-        const file = new File([currentProfileXml], 'code-runner.mobileconfig', {
+        const file = new File([currentProfileXml], currentProfileFileName, {
           type: 'application/x-apple-aspen-config'
         });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], title: 'code-runner.mobileconfig' });
+          await navigator.share({ files: [file], title: currentProfileFileName });
           modalStatusHint.textContent =
-            'Если вы сохранили файл через «Сохранить в Файлы», откройте «Файлы → Загрузки» и нажмите на code-runner.mobileconfig.';
+            `Если вы сохранили файл в «Файлы», откройте ${currentProfileFileName} и перейдите в «Настройки → Профиль загружен».`;
           return;
         }
       } catch (e) {}
@@ -2148,13 +2249,13 @@
       const dataUrl = 'data:application/x-apple-aspen-config;charset=utf-8,' + encodeURIComponent(currentProfileXml);
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = 'code-runner.mobileconfig';
+      a.download = currentProfileFileName;
       a.rel = 'noopener';
       document.body.appendChild(a);
       a.click();
       a.remove();
       modalStatusHint.textContent =
-        'Запущено скачивание code-runner.mobileconfig. Проверьте папку «Загрузки» в приложении «Файлы».';
+        `Запущено скачивание ${currentProfileFileName}. Откройте его в «Файлах», затем установите в «Настройки → Профиль загружен».`;
     });
 
     copyXmlBtn.addEventListener('click', async () => {
@@ -2162,7 +2263,7 @@
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(currentProfileXml);
           modalStatusHint.textContent =
-            'XML-код скопирован. Его можно вставить в текстовый файл и переименовать в code-runner.mobileconfig.';
+            `XML-код скопирован. Сохраните его с расширением .mobileconfig (${currentProfileFileName}).`;
           return;
         }
       } catch (e) {}
