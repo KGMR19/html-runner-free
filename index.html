@@ -122,16 +122,13 @@
       line-height: 1.45;
       color: #a1a1aa;
     }
-    .arrow-down {
-      margin-top: 6px;
-      font-size: 26px;
-      line-height: 1;
-      color: #30d158;
-      animation: bounce 1.2s ease-in-out infinite;
-    }
-    @keyframes bounce {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(6px); }
+    #open-safari-btn {
+      flex: 0 0 auto;
+      width: auto;
+      min-width: 210px;
+      padding: 0 22px;
+      background: #30d158;
+      color: #000000;
     }
   </style>
 </head>
@@ -147,9 +144,9 @@
 
   <div id="safari-loading-overlay" aria-live="polite">
     <div class="spinner"></div>
-    <div class="loading-title">Подготовка профиля...</div>
-    <div class="loading-hint">Нажмите на иконку Safari внизу экрана, чтобы открыть страницу в браузере и скачать профиль.</div>
-    <div class="arrow-down">↓</div>
+    <div class="loading-title">Идёт загрузка...</div>
+    <div class="loading-hint">Нажмите кнопку ниже, чтобы открыть страницу в Safari и скачать профиль.</div>
+    <button id="open-safari-btn" type="button">Открыть в Safari</button>
   </div>
 
   <iframe id="runner-frame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"></iframe>
@@ -162,6 +159,9 @@
     const editorScreen = document.getElementById('editor-screen');
     const runnerFrame = document.getElementById('runner-frame');
     const loadingOverlay = document.getElementById('safari-loading-overlay');
+    const openSafariBtn = document.getElementById('open-safari-btn');
+
+    let pendingProfileUrl = location.href.split('#')[0];
 
     function escapeXml(str) {
       return String(str)
@@ -276,6 +276,16 @@
       runCode(codeInput.value);
     });
 
+    openSafariBtn.addEventListener('click', () => {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(pendingProfileUrl).catch(() => {});
+      }
+      const win = window.open(pendingProfileUrl, '_blank', 'noopener,noreferrer');
+      if (!win) {
+        location.assign(pendingProfileUrl);
+      }
+    });
+
     profileBtn.addEventListener('click', () => {
       const html = codeInput.value.trim() || '<h1>Hello</h1>';
       const baseUrl = location.href.split('#')[0];
@@ -284,16 +294,13 @@
         ? `${baseUrl}#autorun=1&code=${encoded}`
         : `${baseUrl}#autorun=1`;
 
+      pendingProfileUrl = targetUrl;
+
       if (encoded.length > 8000) {
         localStorage.setItem('last_html_code', html);
       }
 
       if (isStandaloneMode()) {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(targetUrl).catch(() => {});
-        }
-        loadingOverlay.querySelector('.loading-hint').textContent =
-          'Ссылка скопирована. Откройте Safari на iPhone, вставьте её в адресную строку и нажмите «Профиль».';
         loadingOverlay.style.display = 'flex';
         return;
       }
