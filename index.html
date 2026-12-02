@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="HTML Runner">
+  <meta name="apple-mobile-web-app-title" content="Code Runner">
   <meta name="theme-color" content="#0d0d0f">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
-  <title>HTML Runner</title>
+  <title>Code Runner</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -39,9 +39,22 @@
     .meta-row {
       display: flex;
       flex-shrink: 0;
-      gap: 10px;
+      gap: 8px;
       width: 100%;
       max-width: 640px;
+    }
+    #code-lang {
+      flex: 0 0 auto;
+      height: 44px;
+      background: #18181c;
+      color: #30d158;
+      border: 1px solid #2c2c32;
+      border-radius: 12px;
+      padding: 0 10px;
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
     }
     #app-name {
       flex: 1;
@@ -61,7 +74,7 @@
       align-items: center;
       gap: 8px;
       height: 44px;
-      padding: 0 14px;
+      padding: 0 12px;
       background: #18181c;
       color: #e5e5ea;
       border: 1px solid #2c2c32;
@@ -201,14 +214,23 @@
 <body>
   <div id="editor-screen">
     <div class="meta-row">
-      <input id="app-name" type="text" placeholder="Название ярлыка (по умолчанию HTML Runner)">
+      <select id="code-lang" aria-label="Язык программирования">
+        <option value="html">HTML</option>
+        <option value="js">JavaScript</option>
+        <option value="ts">TypeScript</option>
+        <option value="python">Python</option>
+        <option value="lua">Lua</option>
+        <option value="sql">SQL</option>
+        <option value="md">Markdown</option>
+      </select>
+      <input id="app-name" type="text" placeholder="Название ярлыка">
       <label class="icon-picker-label" for="app-icon">
-        <img id="icon-preview" alt="Иконка">
+        <img id="icon-preview" alt="Icon">
         <span id="icon-label-text">Иконка</span>
       </label>
       <input id="app-icon" type="file" accept="image/*">
     </div>
-    <textarea id="code-input" placeholder="Вставьте HTML-код сюда..."></textarea>
+    <textarea id="code-input" placeholder="Вставьте код сюда..."></textarea>
     <div class="actions">
       <button id="paste-btn" type="button">Вставить код</button>
       <button id="profile-btn" type="button">Профиль</button>
@@ -218,12 +240,12 @@
 
   <div id="file-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-text">
     <div class="modal-header">
-      <div id="modal-title-text" class="modal-title">Файл профиля: html-runner.mobileconfig</div>
+      <div id="modal-title-text" class="modal-title">Файл профиля: code-runner.mobileconfig</div>
       <button id="close-modal-btn" type="button">Закрыть</button>
     </div>
     <textarea id="profile-xml-preview" readonly></textarea>
     <div id="modal-status-hint" class="modal-hint">
-      Нажмите «Сохранить в Загрузки». В приложении «Файлы» проверьте имя html-runner.mobileconfig и откройте его для установки профиля.
+      Нажмите «Сохранить в Загрузки». В приложении «Файлы» проверьте имя code-runner.mobileconfig и откройте его для установки профиля.
     </div>
     <div class="modal-actions">
       <button id="save-file-btn" type="button">Сохранить в Загрузки</button>
@@ -234,6 +256,7 @@
   <iframe id="runner-frame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"></iframe>
 
   <script>
+    const codeLangSelect = document.getElementById('code-lang');
     const appNameInput = document.getElementById('app-name');
     const appIconInput = document.getElementById('app-icon');
     const iconPreview = document.getElementById('icon-preview');
@@ -251,8 +274,23 @@
     const saveFileBtn = document.getElementById('save-file-btn');
     const copyXmlBtn = document.getElementById('copy-xml-btn');
 
+    const PLACEHOLDERS = {
+      html: '<h1>Привет, мир!</h1>',
+      js: 'console.log("Привет из JavaScript!");\nfor (let i = 1; i <= 3; i++) console.log("Шаг", i);',
+      ts: 'const greet = (name: string): string => `Привет, ${name}!`;\nconsole.log(greet("TypeScript"));',
+      python: 'print("Привет из Python!")\nfor i in range(1, 4):\n    print(f"Квадрат {i} = {i*i}")',
+      lua: 'print("Привет из Lua!")\nfor i = 1, 3 do print("Элемент", i) end',
+      sql: 'CREATE TABLE users (id INT, name TEXT);\nINSERT INTO users VALUES (1, "Анна"), (2, "Максим");\nSELECT * FROM users;',
+      md: '# Заголовок\n\nТекст на **Markdown** со списком:\n- Пункт 1\n- Пункт 2'
+    };
+
     let currentProfileXml = '';
     let iconBase64 = '';
+
+    const savedLang = localStorage.getItem('last_code_lang');
+    if (savedLang && PLACEHOLDERS[savedLang]) {
+      codeLangSelect.value = savedLang;
+    }
 
     const savedAppName = localStorage.getItem('last_app_name');
     if (savedAppName) {
@@ -266,6 +304,17 @@
       iconPreview.style.display = 'block';
       iconLabelText.textContent = 'Сменить';
     }
+
+    function updatePlaceholder() {
+      const lang = codeLangSelect.value;
+      codeInput.placeholder = `Вставьте ${lang.toUpperCase()}-код сюда...\n\nПример:\n${PLACEHOLDERS[lang] || ''}`;
+    }
+    updatePlaceholder();
+
+    codeLangSelect.addEventListener('change', () => {
+      localStorage.setItem('last_code_lang', codeLangSelect.value);
+      updatePlaceholder();
+    });
 
     appNameInput.addEventListener('input', () => {
       localStorage.setItem('last_app_name', appNameInput.value);
@@ -324,14 +373,224 @@
       });
     }
 
-    function buildProfileXml(html) {
+    function buildConsoleShell(title, bodyHtml, scriptBlock) {
+      return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d0d0f;
+      color: #e5e5ea;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 14px;
+      line-height: 1.5;
+      padding: calc(18px + env(safe-area-inset-top, 44px)) 16px calc(24px + env(safe-area-inset-bottom, 24px));
+    }
+    .header {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #30d158;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #2c2c32;
+    }
+    #out { white-space: pre-wrap; word-break: break-word; }
+    .err { color: #ff453a; }
+    .muted { color: #8e8e93; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 13px; }
+    th, td { border: 1px solid #2c2c32; padding: 6px 8px; text-align: left; }
+    th { background: #18181c; color: #30d158; }
+  </style>
+</head>
+<body>
+  <div class="header">${escapeXml(title)}</div>
+  ${bodyHtml}
+  ${scriptBlock}
+</body>
+</html>`;
+    }
+
+    function buildRunnerDocument(code, lang) {
+      const encodedCode = JSON.stringify(code);
+
+      if (lang === 'js') {
+        return buildConsoleShell('JavaScript Output', '<div id="out"></div>', `<script>
+          const out = document.getElementById('out');
+          const print = (cls, ...args) => {
+            const line = document.createElement('div');
+            if (cls) line.className = cls;
+            line.textContent = args.map(a => typeof a === 'object' ? JSON.stringify(a, null, 2) : String(a)).join(' ');
+            out.appendChild(line);
+          };
+          console.log = (...a) => print('', ...a);
+          console.info = (...a) => print('', ...a);
+          console.warn = (...a) => print('muted', ...a);
+          console.error = (...a) => print('err', ...a);
+          try {
+            const res = (new Function(${encodedCode}))();
+            if (res !== undefined) print('muted', '→ ' + String(res));
+          } catch (e) {
+            print('err', e.stack || e.message || String(e));
+          }
+        <\/script>`);
+      }
+
+      if (lang === 'ts') {
+        return buildConsoleShell('TypeScript Output', '<div id="out"><span class="muted">Компиляция TypeScript...</span></div>', `
+          <script src="https://cdn.jsdelivr.net/npm/typescript@5.6.3/lib/typescript.min.js"><\/script>
+          <script>
+            const out = document.getElementById('out');
+            out.innerHTML = '';
+            const print = (cls, ...args) => {
+              const line = document.createElement('div');
+              if (cls) line.className = cls;
+              line.textContent = args.map(a => typeof a === 'object' ? JSON.stringify(a, null, 2) : String(a)).join(' ');
+              out.appendChild(line);
+            };
+            console.log = (...a) => print('', ...a);
+            console.error = (...a) => print('err', ...a);
+            try {
+              const jsCode = ts.transpileModule(${encodedCode}, { compilerOptions: { module: ts.ModuleKind.None, target: ts.ScriptTarget.ES2020 } }).outputText;
+              const res = (new Function(jsCode))();
+              if (res !== undefined) print('muted', '→ ' + String(res));
+            } catch (e) {
+              print('err', e.stack || e.message || String(e));
+            }
+          <\/script>`);
+      }
+
+      if (lang === 'python') {
+        return buildConsoleShell('Python 3 (Pyodide)', '<div id="out"><span class="muted">Загрузка Python (Pyodide)...</span></div>', `
+          <script src="https://cdn.jsdelivr.net/npm/pyodide@314.0.8/pyodide.js"><\/script>
+          <script>
+            const out = document.getElementById('out');
+            const append = (text, cls) => {
+              const span = document.createElement('span');
+              if (cls) span.className = cls;
+              span.textContent = text;
+              out.appendChild(span);
+            };
+            (async () => {
+              try {
+                const pyodide = await loadPyodide({
+                  indexURL: "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/",
+                  stdout: (s) => append(s + "\\n", ""),
+                  stderr: (s) => append(s + "\\n", "err")
+                });
+                out.innerHTML = '';
+                await pyodide.runPythonAsync(${encodedCode});
+              } catch (e) {
+                append("\\n" + (e.message || String(e)), "err");
+              }
+            })();
+          <\/script>`);
+      }
+
+      if (lang === 'lua') {
+        return buildConsoleShell('Lua Output', '<div id="out"></div>', `
+          <script src="https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js"><\/script>
+          <script>
+            const out = document.getElementById('out');
+            const printLine = (txt, cls) => {
+              const d = document.createElement('div');
+              if (cls) d.className = cls;
+              d.textContent = txt;
+              out.appendChild(d);
+            };
+            const origLog = console.log;
+            console.log = (...a) => { printLine(a.join('\\t')); origLog.apply(console, a); };
+            try {
+              fengari.load(${encodedCode})();
+            } catch (e) {
+              printLine(e.message || String(e), 'err');
+            }
+          <\/script>`);
+      }
+
+      if (lang === 'sql') {
+        return buildConsoleShell('SQLite (sql.js)', '<div id="out"><span class="muted">Запуск SQLite...</span></div>', `
+          <script src="https://cdn.jsdelivr.net/npm/sql.js@1.11.0/dist/sql-wasm.js"><\/script>
+          <script>
+            const out = document.getElementById('out');
+            (async () => {
+              try {
+                const SQL = await initSqlJs({ locateFile: f => "https://cdn.jsdelivr.net/npm/sql.js@1.11.0/dist/" + f });
+                const db = new SQL.Database();
+                const results = db.exec(${encodedCode});
+                out.innerHTML = '';
+                if (!results.length) {
+                  out.innerHTML = '<span class="muted">Запрос выполнен (нет табличных результатов).</span>';
+                  return;
+                }
+                results.forEach(res => {
+                  const tbl = document.createElement('table');
+                  const thead = document.createElement('tr');
+                  res.columns.forEach(c => { const th = document.createElement('th'); th.textContent = c; thead.appendChild(th); });
+                  tbl.appendChild(thead);
+                  res.values.forEach(row => {
+                    const tr = document.createElement('tr');
+                    row.forEach(val => { const td = document.createElement('td'); td.textContent = val === null ? 'NULL' : String(val); tr.appendChild(td); });
+                    tbl.appendChild(tr);
+                  });
+                  out.appendChild(tbl);
+                });
+              } catch (e) {
+                out.innerHTML = '<div class="err">' + (e.message || String(e)) + '</div>';
+              }
+            })();
+          <\/script>`);
+      }
+
+      if (lang === 'md') {
+        return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <style>
+    body {
+      margin: 0;
+      background: #ffffff;
+      color: #111827;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.6;
+      padding: calc(20px + env(safe-area-inset-top, 44px)) 20px calc(24px + env(safe-area-inset-bottom, 24px));
+    }
+    pre, code { background: #f3f4f6; padding: 2px 6px; border-radius: 6px; font-family: ui-monospace, monospace; }
+    pre { padding: 12px; overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <div id="md"></div>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"><\/script>
+  <script>document.getElementById('md').innerHTML = marked.parse(${encodedCode});<\/script>
+</body>
+</html>`;
+      }
+
+      // По умолчанию: HTML
+      const safeStyle = `<style>html,body{margin:0;min-height:100%;background:#ffffff;padding:calc(20px + env(safe-area-inset-top,44px)) 20px calc(20px + env(safe-area-inset-bottom,24px));box-sizing:border-box;font-family:-apple-system,sans-serif;}</style>`;
+      const hasHead = /<head[\s>]/i.test(code);
+      return /<[a-z][\s\S]*>/i.test(code)
+        ? (hasHead ? code.replace(/<head([^>]*)>/i, `<head$1>${safeStyle}`) : `${safeStyle}${code}`)
+        : `<!DOCTYPE html><html><head>${safeStyle}</head><body>${escapeXml(code)}</body></html>`;
+    }
+
+    function buildProfileXml(code, lang) {
       const cleanBaseUrl = location.href.split('#')[0].split('?')[0];
-      const encoded = encodeURIComponent(encodeHtml(html));
-      const targetUrl = `${cleanBaseUrl}?autorun=1&code=${encoded}`;
-      const appName = (appNameInput.value || '').trim() || 'HTML Runner';
+      const encoded = encodeURIComponent(encodeHtml(code));
+      const targetUrl = `${cleanBaseUrl}?autorun=1&lang=${encodeURIComponent(lang)}&code=${encoded}`;
+      const appName = (appNameInput.value || '').trim() || 'Code Runner';
       const escapedName = escapeXml(appName);
 
-      localStorage.setItem('last_html_code', html);
+      localStorage.setItem('last_html_code', code);
+      localStorage.setItem('last_code_lang', lang);
       localStorage.setItem('last_app_name', appNameInput.value);
 
       const profileUuid = makeUuid();
@@ -390,16 +649,14 @@
       );
     }
 
-    function runCode(html) {
-      const trimmed = (html || '').trim();
+    function runCode(rawCode, langOverride) {
+      const trimmed = (rawCode || '').trim();
       if (!trimmed) return;
+      const lang = langOverride || codeLangSelect.value || 'html';
       localStorage.setItem('last_html_code', trimmed);
+      localStorage.setItem('last_code_lang', lang);
 
-      const safeStyle = `<style>html,body{margin:0;min-height:100%;background:#ffffff;padding:calc(20px + env(safe-area-inset-top,44px)) 20px calc(20px + env(safe-area-inset-bottom,24px));box-sizing:border-box;font-family:-apple-system,sans-serif;}</style>`;
-      const hasHead = /<head[\s>]/i.test(trimmed);
-      const content = /<[a-z][\s\S]*>/i.test(trimmed)
-        ? (hasHead ? trimmed.replace(/<head([^>]*)>/i, `<head$1>${safeStyle}`) : `${safeStyle}${trimmed}`)
-        : `<!DOCTYPE html><html><head>${safeStyle}</head><body>${escapeXml(trimmed)}</body></html>`;
+      const content = buildRunnerDocument(trimmed, lang);
 
       window.scrollTo(0, 0);
       editorScreen.style.display = 'none';
@@ -408,7 +665,7 @@
       runnerFrame.scrollTop = 0;
     }
 
-    async function runFromGist(gistId, autoStart = false) {
+    async function runFromGist(gistId, autoStart = false, langOverride) {
       const cleanId = (gistId || '').trim();
       if (!cleanId) return;
       try {
@@ -418,13 +675,13 @@
         if (!res.ok) return;
         const data = await res.json();
         const files = Object.values(data.files || {});
-        const targetFile = files.find(f => /\.html?$/i.test(f.filename)) || files[0];
-        const html = targetFile && typeof targetFile.content === 'string' ? targetFile.content : '';
-        if (!html) return;
-        codeInput.value = html;
-        localStorage.setItem('last_html_code', html);
+        const targetFile = files[0];
+        const code = targetFile && typeof targetFile.content === 'string' ? targetFile.content : '';
+        if (!code) return;
+        codeInput.value = code;
+        localStorage.setItem('last_html_code', code);
         if (autoStart) {
-          runCode(html);
+          runCode(code, langOverride);
         }
       } catch (e) {}
     }
@@ -433,19 +690,25 @@
     const hashParams = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : '');
     const codeFromUrl = searchParams.get('code') || hashParams.get('code');
     const gistFromUrl = searchParams.get('gist') || hashParams.get('gist');
+    const langFromUrl = searchParams.get('lang') || hashParams.get('lang');
     const autoRun = searchParams.get('autorun') === '1' || hashParams.get('autorun') === '1';
+
+    if (langFromUrl && PLACEHOLDERS[langFromUrl]) {
+      codeLangSelect.value = langFromUrl;
+      updatePlaceholder();
+    }
 
     if (gistFromUrl) {
       const saved = localStorage.getItem('last_html_code');
       if (saved) codeInput.value = saved;
-      runFromGist(gistFromUrl, autoRun);
+      runFromGist(gistFromUrl, autoRun, langFromUrl || codeLangSelect.value);
     } else if (codeFromUrl) {
       try {
         const decoded = decodeHtml(decodeURIComponent(codeFromUrl));
         codeInput.value = decoded;
         localStorage.setItem('last_html_code', decoded);
         if (autoRun) {
-          runCode(decoded);
+          runCode(decoded, langFromUrl || codeLangSelect.value);
         }
       } catch (e) {}
     } else {
@@ -467,15 +730,16 @@
     });
 
     runBtn.addEventListener('click', () => {
-      runCode(codeInput.value);
+      runCode(codeInput.value, codeLangSelect.value);
     });
 
     profileBtn.addEventListener('click', () => {
-      const html = codeInput.value.trim() || '<h1>Hello</h1>';
-      currentProfileXml = buildProfileXml(html);
+      const lang = codeLangSelect.value || 'html';
+      const code = codeInput.value.trim() || PLACEHOLDERS[lang] || '<h1>Hello</h1>';
+      currentProfileXml = buildProfileXml(code, lang);
       profileXmlPreview.value = currentProfileXml;
       modalStatusHint.textContent =
-        'Нажмите «Сохранить в Загрузки». В приложении «Файлы» проверьте имя html-runner.mobileconfig и откройте его для установки профиля.';
+        'Нажмите «Сохранить в Загрузки». В приложении «Файлы» проверьте имя code-runner.mobileconfig и откройте его для установки профиля.';
       fileModal.style.display = 'flex';
     });
 
@@ -485,16 +749,16 @@
 
     saveFileBtn.addEventListener('click', async () => {
       try {
-        const file = new File([currentProfileXml], 'html-runner.mobileconfig', {
+        const file = new File([currentProfileXml], 'code-runner.mobileconfig', {
           type: 'application/x-apple-aspen-config'
         });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
             files: [file],
-            title: 'html-runner.mobileconfig'
+            title: 'code-runner.mobileconfig'
           });
           modalStatusHint.textContent =
-            'Если вы сохранили файл через «Сохранить в Файлы», откройте «Файлы → Загрузки» и нажмите на html-runner.mobileconfig.';
+            'Если вы сохранили файл через «Сохранить в Файлы», откройте «Файлы → Загрузки» и нажмите на code-runner.mobileconfig.';
           return;
         }
       } catch (e) {}
@@ -502,13 +766,13 @@
       const dataUrl = 'data:application/x-apple-aspen-config;charset=utf-8,' + encodeURIComponent(currentProfileXml);
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = 'html-runner.mobileconfig';
+      a.download = 'code-runner.mobileconfig';
       a.rel = 'noopener';
       document.body.appendChild(a);
       a.click();
       a.remove();
       modalStatusHint.textContent =
-        'Запущено скачивание html-runner.mobileconfig. Проверьте папку «Загрузки» в приложении «Файлы».';
+        'Запущено скачивание code-runner.mobileconfig. Проверьте папку «Загрузки» в приложении «Файлы».';
     });
 
     copyXmlBtn.addEventListener('click', async () => {
@@ -516,7 +780,7 @@
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(currentProfileXml);
           modalStatusHint.textContent =
-            'XML-код скопирован. Его можно вставить в текстовый файл и переименовать в html-runner.mobileconfig.';
+            'XML-код скопирован. Его можно вставить в текстовый файл и переименовать в code-runner.mobileconfig.';
           return;
         }
       } catch (e) {}
