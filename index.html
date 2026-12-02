@@ -191,6 +191,11 @@
       });
     }
 
+    function isStandaloneMode() {
+      return window.navigator.standalone === true ||
+        window.matchMedia('(display-mode: standalone)').matches;
+    }
+
     function runCode(html) {
       const trimmed = (html || '').trim();
       if (!trimmed) return;
@@ -273,10 +278,84 @@
 
     profileBtn.addEventListener('click', () => {
       const html = codeInput.value.trim() || '<h1>Hello</h1>';
-      localStorage.setItem('last_html_code', html);
+      const baseUrl = location.href.split('#')[0];
+      const encoded = encodeHtml(html);
+      const targetUrl = encoded.length <= 8000
+        ? `${baseUrl}#autorun=1&code=${encoded}`
+        : `${baseUrl}#autorun=1`;
 
-      // Показываем экран вечной загрузки и подсказку открыть в Safari снизу
-      loadingOverlay.style.display = 'flex';
+      if (encoded.length > 8000) {
+        localStorage.setItem('last_html_code', html);
+      }
+
+      if (isStandaloneMode()) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(targetUrl).catch(() => {});
+        }
+        loadingOverlay.querySelector('.loading-hint').textContent =
+          'Ссылка скопирована. Откройте Safari на iPhone, вставьте её в адресную строку и нажмите «Профиль».';
+        loadingOverlay.style.display = 'flex';
+        return;
+      }
+
+      const profileUuid = makeUuid();
+      const clipUuid = makeUuid();
+
+      const xml =
+        `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n` +
+        `<plist version="1.0">\n` +
+        `<dict>\n` +
+        `  <key>PayloadContent</key>\n` +
+        `  <array>\n` +
+        `    <dict>\n` +
+        `      <key>FullScreen</key>\n` +
+        `      <true/>\n` +
+        `      <key>IsRemovable</key>\n` +
+        `      <true/>\n` +
+        `      <key>Label</key>\n` +
+        `      <string>HTML Runner</string>\n` +
+        `      <key>PayloadDescription</key>\n` +
+        `      <string>HTML Runner WebClip</string>\n` +
+        `      <key>PayloadDisplayName</key>\n` +
+        `      <string>HTML Runner</string>\n` +
+        `      <key>PayloadIdentifier</key>\n` +
+        `      <string>com.kgmr19.webclip.${clipUuid}</string>\n` +
+        `      <key>PayloadType</key>\n` +
+        `      <string>com.apple.webClip.managed</string>\n` +
+        `      <key>PayloadUUID</key>\n` +
+        `      <string>${clipUuid}</string>\n` +
+        `      <key>PayloadVersion</key>\n` +
+        `      <integer>1</integer>\n` +
+        `      <key>PrecomposedIcon</key>\n` +
+        `      <true/>\n` +
+        `      <key>URL</key>\n` +
+        `      <string>${escapeXml(targetUrl)}</string>\n` +
+        `    </dict>\n` +
+        `  </array>\n` +
+        `  <key>PayloadDisplayName</key>\n` +
+        `  <string>HTML Runner</string>\n` +
+        `  <key>PayloadIdentifier</key>\n` +
+        `  <string>com.kgmr19.profile.${profileUuid}</string>\n` +
+        `  <key>PayloadRemovalDisallowed</key>\n` +
+        `  <false/>\n` +
+        `  <key>PayloadType</key>\n` +
+        `  <string>Configuration</string>\n` +
+        `  <key>PayloadUUID</key>\n` +
+        `  <string>${profileUuid}</string>\n` +
+        `  <key>PayloadVersion</key>\n` +
+        `  <integer>1</integer>\n` +
+        `</dict>\n` +
+        `</plist>`;
+
+      const dataUrl = 'data:application/x-apple-aspen-config;charset=utf-8,' + encodeURIComponent(xml);
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = 'html-runner.mobileconfig';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     });
 
     if ('serviceWorker' in navigator) {
