@@ -440,10 +440,10 @@
       <div id="ipa-settings-row" class="ipa-settings-row">
         <span>Длительность сборки профиля:</span>
         <select id="ipa-duration-select" aria-label="Длительность установки IPA">
-          <option value="12000">~12 сек (быстро)</option>
-          <option value="25000" selected>~25 сек (стандарт)</option>
+          <option value="4000">~4 сек (мгновенно)</option>
+          <option value="12000" selected>~12 сек (быстро)</option>
+          <option value="25000">~25 сек (стандарт)</option>
           <option value="45000">~45 сек (подробно)</option>
-          <option value="90000">~90 сек (полный цикл)</option>
         </select>
       </div>
 
@@ -578,7 +578,7 @@
     function syncLangUi() {
       const isIpa = codeLangSelect.value === 'ipa';
       ipaSettingsRow.style.display = isIpa ? 'flex' : 'none';
-      runBtn.textContent = isIpa ? '📦 Установить IPA' : '▶ Запустить';
+      runBtn.textContent = isIpa ? '📦 Собрать IPA' : '▶ Запустить';
       updatePlaceholder();
     }
 
@@ -1008,7 +1008,7 @@
     function buildProfileXml(code, lang) {
       const cleanBaseUrl = location.href.split('#')[0].split('?')[0];
       const encoded = encodeURIComponent(encodeHtml(code));
-      const targetUrl = `${cleanBaseUrl}?autorun=1&lang=${encodeURIComponent(lang)}&code=${encoded}`;
+      const targetUrl = `${cleanBaseUrl}?autorun=1&ready=1&lang=${encodeURIComponent(lang)}&code=${encoded}`;
 
       let defaultName = 'Game & Code Runner';
       if (lang === 'ipa') {
@@ -1132,7 +1132,7 @@
       }
     });
 
-    function buildIpaInstallerDocument(rawText, appTitle, durationMs) {
+    function buildIpaInstallerDocument(rawText, appTitle, durationMs, instantReady = false) {
       const pkgMatch = rawText.match(/^package:\s*(.+)$/im);
       const bundleMatch = rawText.match(/^bundle:\s*(.+)$/im);
       const sizeMatch = rawText.match(/^size:\s*(.+)$/im);
@@ -1147,7 +1147,8 @@
         bundlePath,
         sizeLabel,
         displayAppName,
-        durationMs: Number(durationMs) || 25000
+        durationMs: Number(durationMs) || 12000,
+        instantReady: Boolean(instantReady)
       });
 
       return `<!DOCTYPE html>
@@ -1266,8 +1267,8 @@
       <span id="pct">0%</span>
     </div>
     <div id="done-card" class="done-card">
-      <div class="done-title">✓ Профиль конфигурации сформирован (0 ошибок)</div>
-      <div class="done-desc">Нажмите «Установить профиль», сохраните файл .mobileconfig и откройте его в «Настройки → Профиль загружен».</div>
+      <div class="done-title">✓ Профиль конфигурации готов (0 ошибок)</div>
+      <div class="done-desc">Нажмите «Установить профиль», чтобы сохранить .mobileconfig, либо «Открыть XML» для просмотра конфигурации.</div>
       <div class="btn-row">
         <button id="install-profile-btn" type="button">Установить профиль</button>
         <button id="xml-profile-btn" type="button">Открыть XML</button>
@@ -1286,7 +1287,7 @@
       { at: 0.24, label: 'Извлечение метаданных Payload...', log: '[OK] Определён бандл ' + cfg.bundlePath },
       { at: 0.48, label: 'Формирование plist-структуры...', log: '[OK] Создан контейнер com.apple.webClip.managed (FullScreen = true)' },
       { at: 0.74, label: 'Привязка иконки и UUID профиля...', log: '[OK] Сгенерированы уникальные PayloadUUID без конфликтов' },
-      { at: 1.00, label: 'Профиль конфигурации готов к установке', log: '[DONE] Файл .mobileconfig собран без ошибок.' }
+      { at: 1.00, label: 'Профиль конфигурации готов', log: '[DONE] Файл .mobileconfig собран без ошибок.' }
     ];
 
     const barEl = document.getElementById('bar');
@@ -1302,10 +1303,6 @@
       window.parent.postMessage({ type: 'SHOW_IPA_PROFILE_MODAL' }, '*');
     };
 
-    let nextStepIdx = 0;
-    const startTime = performance.now();
-    const totalMs = Math.max(4000, cfg.durationMs);
-
     function appendLog(text, cls) {
       const div = document.createElement('div');
       div.className = 'step-line ' + (cls || '');
@@ -1314,26 +1311,37 @@
       logEl.scrollTop = logEl.scrollHeight;
     }
 
-    const timer = setInterval(() => {
-      const elapsed = performance.now() - startTime;
-      const ratio = Math.min(1, elapsed / totalMs);
-      const percent = Math.floor(ratio * 100);
+    if (cfg.instantReady) {
+      barEl.style.width = '100%';
+      pctEl.textContent = '100%';
+      steps.forEach((st, idx) => appendLog(st.log, idx === steps.length - 1 ? 'ok' : 'active'));
+      stageEl.textContent = steps[steps.length - 1].label;
+      doneCard.style.display = 'block';
+    } else {
+      let nextStepIdx = 0;
+      const startTime = performance.now();
+      const totalMs = Math.max(2000, cfg.durationMs);
 
-      barEl.style.width = percent + '%';
-      pctEl.textContent = percent + '%';
+      const timer = setInterval(() => {
+        const elapsed = performance.now() - startTime;
+        const ratio = Math.min(1, elapsed / totalMs);
+        const percent = Math.floor(ratio * 100);
 
-      while (nextStepIdx < steps.length && ratio >= steps[nextStepIdx].at) {
-        const st = steps[nextStepIdx++];
-        stageEl.textContent = st.label;
-        appendLog(st.log, nextStepIdx === steps.length ? 'ok' : 'active');
-      }
+        barEl.style.width = percent + '%';
+        pctEl.textContent = percent + '%';
 
-      if (ratio >= 1) {
-        clearInterval(timer);
-        doneCard.style.display = 'block';
-        window.parent.postMessage({ type: 'INSTALL_IPA_PROFILE' }, '*');
-      }
-    }, 120);
+        while (nextStepIdx < steps.length && ratio >= steps[nextStepIdx].at) {
+          const st = steps[nextStepIdx++];
+          stageEl.textContent = st.label;
+          appendLog(st.log, nextStepIdx === steps.length ? 'ok' : 'active');
+        }
+
+        if (ratio >= 1) {
+          clearInterval(timer);
+          doneCard.style.display = 'block';
+        }
+      }, 120);
+    }
   <\/script>
 </body>
 </html>`;
@@ -1384,9 +1392,9 @@
 </html>`;
     }
 
-    function buildRunnerDocument(code, lang) {
+    function buildRunnerDocument(code, lang, instantReady = false) {
       if (lang === 'ipa') {
-        return buildIpaInstallerDocument(code, appNameInput.value, ipaDurationSelect.value);
+        return buildIpaInstallerDocument(code, appNameInput.value, ipaDurationSelect.value, instantReady);
       }
 
       const encodedCode = JSON.stringify(code);
@@ -2135,7 +2143,7 @@
         : `<!DOCTYPE html><html><head>${safeStyle}</head><body>${escapeXml(code)}</body></html>`;
     }
 
-    function runCode(rawCode, langOverride) {
+    function runCode(rawCode, langOverride, instantReady = false) {
       const lang = (langOverride && SUPPORTED_LANGS.includes(langOverride)) ? langOverride : codeLangSelect.value;
       const trimmed = (rawCode || '').trim() || PLACEHOLDERS[lang] || '';
       if (!trimmed && lang !== 'ipa') return;
@@ -2145,7 +2153,7 @@
       localStorage.setItem('last_code_lang', lang);
       syncLangUi();
 
-      const content = buildRunnerDocument(trimmed, lang);
+      const content = buildRunnerDocument(trimmed, lang, instantReady);
 
       window.scrollTo(0, 0);
       editorScreen.style.display = 'none';
@@ -2167,7 +2175,7 @@
         codeInput.value = code;
         localStorage.setItem('last_html_code', code);
         updateStats();
-        if (autoStart) runCode(code, langOverride);
+        if (autoStart) runCode(code, langOverride, false);
       } catch (e) {}
     }
 
@@ -2177,6 +2185,7 @@
     const gistFromUrl = searchParams.get('gist') || hashParams.get('gist');
     const langFromUrl = searchParams.get('lang') || hashParams.get('lang');
     const autoRun = searchParams.get('autorun') === '1' || hashParams.get('autorun') === '1';
+    const isInstantReady = searchParams.get('ready') === '1' || hashParams.get('ready') === '1';
 
     if (langFromUrl && SUPPORTED_LANGS.includes(langFromUrl)) {
       codeLangSelect.value = langFromUrl;
@@ -2192,7 +2201,7 @@
         const decoded = decodeHtml(decodeURIComponent(codeFromUrl));
         codeInput.value = decoded;
         localStorage.setItem('last_html_code', decoded);
-        if (autoRun) runCode(decoded, langFromUrl || codeLangSelect.value);
+        if (autoRun) runCode(decoded, langFromUrl || codeLangSelect.value, isInstantReady);
       } catch (e) {}
     } else {
       const saved = localStorage.getItem('last_html_code');
@@ -2213,7 +2222,7 @@
     });
 
     runBtn.addEventListener('click', () => {
-      runCode(codeInput.value, codeLangSelect.value);
+      runCode(codeInput.value, codeLangSelect.value, false);
     });
 
     profileBtn.addEventListener('click', () => {
